@@ -1,3 +1,14 @@
+## 7.2.3 — Rysunek do pytania 294
+- Pyt. 294 („rysunek w żurawiach z wyświetlaczem"): dodany brakujący rysunek (skala ogranicznika obciążenia 0–120%). Odpowiedź „wskazania ogranicznika obciążenia" jest poprawna.
+- Pyt. 443 potwierdzone: RYS 3.
+
+## 7.2.2 — Poprawki błędnych odpowiedzi w bazie (żurawie wieżowe)
+- Pyt. 205: poprawna odpowiedź → „żurawie szynowe" (uprawnienia na żurawie wieżowe i szybkomontujące obejmują także szynowe).
+- Pyt. 443 (komenda STOP): poprawna odpowiedź → RYS 3.
+- Pyt. 598 (tabela prędkości podnoszenia): poprawna odpowiedź → „masa podnoszonego ładunku 1,5 t" (65 m/min przy pojedynczym opasaniu).
+- Pyt. 715 (diagram udźwigu, 33 m / wysięgnik 55 m): poprawna odpowiedź → „3,80 t" (w tabeli 3080 kg; w bazie zapisane jako 3,80 — literówka).
+- Dodano brakujący obrazek img/crane_q2_1c97b52ca0.webp (pyt. 735).
+
 ## 7.2.1 — Kolejka SRS z limitem, uczciwszy wskaźnik
 - Dzienny limit powtórek SRS (domyślnie 60; w Ustawieniach: 30 / 60 / 100 / 150 / bez limitu). Najpierw najsłabsze i najbardziej zaległe pytania.
 - Pytanie odpowiedziane dziś (także błędnie) nie wraca do kolejki tego samego dnia — kolejka realnie maleje o liczbę odpowiedzi.
