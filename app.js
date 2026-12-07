@@ -79,7 +79,23 @@ function migrateLegacySRS(x){
   delete x.srs;
   return x;
 }
-function loadState(){try{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const x={...defaultState(),...raw};x.stats=x.stats||{};x.favorites=Array.isArray(x.favorites)?x.favorites:[];x.history=Array.isArray(x.history)?x.history:[];x.notes=x.notes||{};x.studyDays=Array.isArray(x.studyDays)?x.studyDays:[];return migrateLegacySRS(x)}catch(e){return defaultState()}}
+// 7.2.4: jednorazowe wyzerowanie statystyk pytań, w których poprawiono odpowiedź w bazie (tylko moduł żurawi).
+// Zostają notatki, ulubione, historia i statystyki pozostałych pytań.
+const CONTENT_FIXES=[{id:'crane-answers-7.2.3',machine:'cranes',questionIds:['205','294','443','598','715']}];
+function applyContentFixes(x){
+  try{
+    x.contentFixes=Array.isArray(x.contentFixes)?x.contentFixes:[];
+    let changed=false;
+    for(const f of CONTENT_FIXES){
+      if(f.machine!==activeMachine||x.contentFixes.includes(f.id))continue;
+      for(const id of f.questionIds){if(x.stats&&x.stats[id]){delete x.stats[id];changed=true}}
+      x.contentFixes.push(f.id);changed=true;
+    }
+    if(changed)localStorage.setItem(KEY,JSON.stringify(x));
+  }catch(e){}
+  return x;
+}
+function loadState(){try{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const x={...defaultState(),...raw};x.stats=x.stats||{};x.favorites=Array.isArray(x.favorites)?x.favorites:[];x.history=Array.isArray(x.history)?x.history:[];x.notes=x.notes||{};x.studyDays=Array.isArray(x.studyDays)?x.studyDays:[];return applyContentFixes(migrateLegacySRS(x))}catch(e){return defaultState()}}
 function saveState(){localStorage.setItem(KEY,JSON.stringify(state));updateDashboard();updateModuleBadges()}
 function statFor(id){
   const k=String(id);
