@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.6.0 — Działy, symulator komisji OTC, plan do egzaminu
+## Wersja bieżąca: 7.6.1 — Naprawy po teście przeglądarkowym + mała pula działu
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,
@@ -17,7 +17,7 @@ Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do częś
 - hamulec frustracji — po 3 błędach z rzędu propozycja przerwy z wyjaśnieniami ostatnich błędów,
 - mapa słabych punktów — najczęściej mylone pytania i sesja „Ćwicz tylko te”,
 - karty OTC — 21 czynności obsługi technicznej codziennej z wytycznych UDT egzaminu praktycznego na żurawie wieżowe i szybkomontujące: losowanie jak komisja, wzorzec krok po kroku, formułka do komisji i samoocena w SRS,
-- tryby działowe — każdy dział teorii (ta sama klasyfikacja co Mentor) ma własną sesję 10/20/30 pytań, skuteczność, liczbę błędów i oznaczenie najsłabszego działu; działa we wszystkich modułach,
+- tryby działowe — każdy dział teorii (ta sama klasyfikacja co Mentor) ma własną sesję 10/20/30 pytań, skuteczność, liczbę błędów i oznaczenie najsłabszego działu; działa we wszystkich modułach, a dział o małej puli (<5 pytań w module, np. hydraulika u żurawi) jest oznaczony „mała pula” i nie jest wskazywany jako najsłabszy,
 - symulator komisji OTC — losowa czynność, timer, odpowiedź bez poprawy, dopytania komisji i wynik na końcu,
 - nagrywanie odpowiedzi ustnej OTC — Web Speech API i analiza kluczowych elementów karty, z ręcznym wpisywaniem jako fallbackiem,
 - plan do powtórki egzaminu — data terminu, dzienny cel pytań i kart OTC rozłożony na dni do egzaminu z priorytetem słabości,

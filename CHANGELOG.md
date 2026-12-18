@@ -1,3 +1,18 @@
+## 7.6.1 — Naprawy po teście przeglądarkowym + mała pula działu
+- Symulator egzaminu i przycisk „Zakończ” działają bez okien potwierdzenia, które potrafiły blokować kliknięcie. Tryb „Egzamin” w Nowej sesji ABC to ten sam symulator UDT: 15 pytań, 30 minut, zaliczenie od 11/15, bez podpowiedzi w trakcie.
+- Centralna obsługa ekranów: zamknięcie wyboru modułu wraca na Start (koniec pustego ekranu), ekrany nie doklejają się pod spodem, widok startuje od góry, a dolna nawigacja podświetla aktualny ekran (Start/Baza/Nauka/Postęp/Więcej) i nie zasłania przycisków sesji.
+- „Dlaczego inne są złe?” w sesji zawsze rozwija się w miejscu odpowiedzi (wcześniej trafiało do ukrytego panelu podglądu pytania z Bazy).
+- Diagnostyka: baza żurawi ma 310 ilustracji (było błędnie 309).
+- Dział ze 100% skuteczności i bez błędów nie jest już „najsłabszy”, a plan dnia i Mentor od razu aktualizują dział po błędnej odpowiedzi. Gotowość jest wygładzona (mała próba nie robi skoków) i identyczna na Starcie i w Statystykach.
+- „Zrobione dziś” liczy odpowiedzi z bieżącego dnia także przed zakończeniem sesji; kalendarz aktywności opisuje osobno aktywność i zakończone sesje.
+- Podgląd pytania w Bazie nie zdradza poprawnej odpowiedzi (osobny przycisk odsłonięcia) i nie liczy się do postępu. Poprawna odpowiedź w każdej sesji liczy się do postępu słabości, a „Najtrudniejsze” pokazują tylko pytania z błędami, od najniższej skuteczności.
+- Symulator komisji OTC: analiza dopiero w wyniku końcowym (bez przycisku analizy w trakcie), a jedno zdanie nie daje już wyniku „kompletna” — analiza wymaga kilku trafionych elementów wzorca i pokazuje, co rozpoznano.
+- Plan egzaminu: zapis pustej daty pokazuje walidację zamiast „Termin usunięty”. Karty OTC i ustne przed pierwszą oceną mają neutralny status „Jeszcze nie ćwiczona”.
+- Poprawki treści i UX: odmiana liczebników (1 pytanie/dzień/próba/błąd), nagłówek Akademii bez zdublowanej wersji, „ze zwolnieniem hamulca”.
+- Działy o bardzo małej puli w danym module (mniej niż 5 pytań, np. „Hydraulika i smarowanie” u żurawi wieżowych: 1 pytanie z 949) nie są już wybierane jako „najsłabszy dział” w Mentorze, na ekranie Start/gotowości, w planie dnia, w panelu Działów ani w planie do egzaminu — najsłabszy dział jest wybierany spośród działów z sensowną pulą (jak dotychczas min. 2 próby, najniższa skuteczność). Gdy żaden taki dział nie ma jeszcze danych, działa dotychczasowe zachowanie awaryjne.
+- Mały dział nadal jest widoczny w panelu Działów z oznaczeniem „mała pula” i liczbą pytań, a jego sesja nadal działa (ograniczona do liczby pytań w puli). Jeśli plan dnia miał już zamrożony taki dział, a istnieje słabszy dział z sensowną pulą, plan przełącza się na niego.
+- Treść pytań, poprawne odpowiedzi, SRS i zapisane postępy bez zmian.
+
 ## 7.6.0 — Działy, symulator komisji OTC, plan do egzaminu
 - Tryby działowe (przycisk „📚 Działy” na ekranie Start): lista wszystkich działów teorii z liczbą pytań, przerobionymi, skutecznością i błędami oraz oznaczeniem najsłabszego działu z szybką sesją na górze. Każdy dział ma sesję 10/20/30 pytań (najpierw zaległe, mylone i nowe wg SRS), a ekran wyniku pokazuje podsumowanie działu i przycisk „Jeszcze 20 z tego działu”. Klasyfikacja ta sama co Mentor/gotowość/plan dnia (mentorCategory), więc działa we wszystkich modułach: żurawie, koparki, koparkoładowarki i ładowarki.
 - Symulator komisji OTC: losowa czynność z 21 kart, timer 3 minuty, odpowiedź zatwierdzana bez poprawy, potem 2–3 dopytania komisji (po 1 minucie, z banku dopytań każdej karty i o brakujący element odpowiedzi), wynik na końcu z analizą, wzorcem i samooceną w SRS. Historia symulacji zapisywana lokalnie.

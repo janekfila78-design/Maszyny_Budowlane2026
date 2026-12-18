@@ -49,15 +49,19 @@ function analyzeOralAnswer(task,transcript){
   const criteria=oralBuildCriteria(task),words=oralNorm(transcript).split(' ').filter(Boolean);
   let earned=0,total=0;
   const details=criteria.map(c=>{
-    const needed=Math.max(1,Math.min(3,Math.ceil(c.keywords.length*.22)));
+    // 7.6.1: jeden przypadkowy wyraz nie zalicza elementu wzorca.
+    // Potrzebne są co najmniej 2 różne trafienia (3 przy długich kryteriach),
+    // a element liczy się jako wykryty dopiero przy pełnym progu.
+    const needed=Math.max(2,Math.min(4,Math.ceil(c.keywords.length*.3)));
     const hits=c.keywords.filter(k=>oralKeywordHit(transcript,k));
-    const ratio=Math.min(1,hits.length/needed),ok=ratio>=.67;
+    const ratio=Math.min(1,hits.length/needed),ok=hits.length>=needed;
     earned+=ratio*c.weight;total+=c.weight;
-    return {...c,hits,ratio,ok};
+    return {...c,hits,needed,ratio,ok};
   });
   let score=total?Math.round(earned/total*100):0;
-  const lengthBonus=words.length>=35?5:words.length>=18?2:words.length<6?-15:0;
-  score=Math.max(0,Math.min(100,score+lengthBonus));
+  // Jedno zdanie nie może być „kompletne”: sufit zależny od długości.
+  const lengthCap=words.length<8?25:words.length<15?45:words.length<25?65:words.length<40?85:100;
+  score=Math.min(score,lengthCap);
   const missing=details.filter(d=>!d.ok).sort((a,b)=>a.ratio-b.ratio).slice(0,5);
   const covered=details.filter(d=>d.ok);
   const safetyWords='zabezpiecz unieruchom wyłącz opuszcz hamulec strefa niebezpieczna nie pracuję zgłaszam instrukcja'.split(' ');

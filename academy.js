@@ -1,4 +1,4 @@
-const ACADEMY_VERSION='7.0.0';
+const ACADEMY_VERSION='7.6.1'; // zgodna z UDT_VERSION w enhancements.js (ładowana później)
 const LEGACY_ACADEMY_KEY='udt_academy_v1';
 function academyStorageKey(machineId=activeMachine){return `udt_academy_v2_${machineId}`}
 function emptyAcademyData(){return {xp:0,games:{played:0,correct:0},tech:{},notes:{},favorites:[],history:[],days:{}}}
@@ -15,12 +15,12 @@ const _setMachineAcademy=window.setMachine;window.setMachine=function(id){const 
 function academySupported(){return activeMachine==='excavators'||activeMachine==='backhoes'||activeMachine==='cranes'}
 function academyTechTasks(){return TECHNOLOGY_TASKS[activeMachine]||[]}
 function academyAllTasks(){return [...oralTasks().map(t=>({...t,kind:'oral',technical:t.prompt,human:t.answer,errors:[t.trap],criteria:t.steps})),...academyTechTasks().map(t=>({...t,kind:'tech',prompt:t.technical,answer:t.human,trap:t.errors[0]}))]}
-function hideForAcademy(){['setup','dashboard','machinePicker','quiz','result','stats','browser','questionDetail','diagnostics','achievements','oralTrainer'].forEach(id=>document.getElementById(id)?.classList.add('hidden'))}
-function showAcademy(){if(!academySupported()){alert('Akademia nie jest jeszcze dostępna dla tego modułu.');return}hideForAcademy();document.getElementById('academy').classList.remove('hidden');renderAcademyHub();window.scrollTo({top:0})}
+function hideForAcademy(){if(typeof hideAllScreens761==='function')hideAllScreens761('academy');else['setup','dashboard','machinePicker','quiz','result','stats','browser','questionDetail','diagnostics','achievements','oralTrainer'].forEach(id=>document.getElementById(id)?.classList.add('hidden'))}
+function showAcademy(){if(!academySupported()){alert('Akademia nie jest jeszcze dostępna dla tego modułu.');return}hideForAcademy();document.getElementById('academy').classList.remove('hidden');renderAcademyHub();if(typeof updateBottomNav761==='function')updateBottomNav761();if(typeof scrollTop761==='function')scrollTop761();else window.scrollTo({top:0})}
 function closeAcademy(){document.getElementById('academy').classList.add('hidden');backToMenu()}
 function academyRoot(){return document.getElementById('academyBody')}
 function renderAcademyHub(){const tech=academyTechTasks().length,oral=oralTasks().length,isCrane=activeMachine==='cranes';academyRoot().innerHTML=`
-<div class="academy-hero"><div><span>WERSJA ${ACADEMY_VERSION}</span><h1>🎓 Akademia Operatora</h1><p>${MACHINE_META[activeMachine].name} • ${oral} zadań obsługowych • ${tech} zadań technologicznych</p></div><div class="academy-level"><b>${academyData.xp||0} XP</b><span>${academyRank()}</span></div></div>
+<div class="academy-hero"><div><span>AKADEMIA OPERATORA</span><h1>🎓 Moduły Akademii</h1><p>${MACHINE_META[activeMachine].name} • ${oral} zadań obsługowych • ${tech} zadań technologicznych</p></div><div class="academy-level"><b>${academyData.xp||0} XP</b><span>${academyRank()}</span></div></div>
 <div class="academy-grid">
 ${academyModuleCard('🎙️','1. Egzamin obsługowy','Odpowiedzi głosowe, analiza, SRS i pytania komisji','showOralSetup()')}
 ${academyModuleCard(isCrane?'🏗️':'🚜','2. Zadania praktyczne','Technicznie, po ludzku, kroki, błędy i dopytania','showTechnologyModule()')}

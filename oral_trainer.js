@@ -3,7 +3,7 @@ let oralTimerHandle=null,oralTimerRemaining=0,oralTimerRunning=false,oralSession
 function oralSupported(){return activeMachine==='excavators'||activeMachine==='backhoes'||activeMachine==='cranes'}
 function oralTasks(){return ORAL_TASKS[activeMachine]||[]}
 function oralStat(task){return statFor(task.id)}
-function oralMastery(task){return state.stats[task.id]?.oralMastery||'practice'}
+function oralMastery(task){const x=state.stats[task.id];return x?.oralMastery||((Number(x?.attempts)||0)>0?'practice':'new')}
 function oralPoolBySource(source){
   const all=oralTasks(),now=Date.now();
   if(source==='due')return all.filter(t=>{const s=state.stats[t.id];return s&&s.attempts>0&&(!s.due||s.due<=now)});
@@ -17,7 +17,7 @@ function showOralSetup(){
   stopOralTimer();
   document.getElementById('oralFinish')?.classList.add('hidden');document.getElementById('oralCore')?.classList.remove('hidden');
   if(!oralSupported()){alert('Tryb obsługowy nie jest jeszcze dostępny dla tego modułu.');return}
-  ['setup','dashboard','machinePicker','quiz','result','stats','browser','questionDetail','diagnostics','achievements','academy'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
+  if(typeof hideAllScreens761==='function')hideAllScreens761('oralTrainer');else['setup','dashboard','machinePicker','quiz','result','stats','browser','questionDetail','diagnostics','achievements','academy'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
   document.getElementById('oralTrainer')?.classList.remove('hidden');document.getElementById('oralSession')?.classList.add('hidden');document.getElementById('oralSetup')?.classList.remove('hidden');
   const tasks=oralTasks(),seen=tasks.filter(t=>(state.stats[t.id]?.attempts||0)>0).length,due=oralPoolBySource('due').length,weak=oralPoolBySource('weak').length;
   document.getElementById('oralTitle').textContent=`Egzamin obsługowy — ${MACHINE_META[activeMachine].name}`;
@@ -57,7 +57,7 @@ function setOralMastery(status){
 }
 function updateOralMasteryBadge(){
   const task=oralPool[oralIndex],el=document.getElementById('oralTaskStatus');if(!task||!el)return;
-  const m=oralMastery(task),map={known:['🟢 Umiem','known'],practice:['🟡 Jeszcze ćwiczę','practice'],repeat:['🔴 Do powtórki','repeat']};el.textContent=map[m][0];el.className='oral-status-badge '+map[m][1];
+  const m=oralMastery(task),map={known:['🟢 Umiem','known'],practice:['🟡 Jeszcze ćwiczę','practice'],repeat:['🔴 Do powtórki','repeat'],new:['⚪ Jeszcze nie ćwiczona','new']};el.textContent=map[m][0];el.className='oral-status-badge '+map[m][1];
 }
 function randomOralTask(){
   if(oralPool.length<2)return;let next=oralIndex;while(next===oralIndex)next=Math.floor(Math.random()*oralPool.length);oralIndex=next;renderOralCard();

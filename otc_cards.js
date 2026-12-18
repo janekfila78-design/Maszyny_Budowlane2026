@@ -209,7 +209,7 @@ const OTC_CARDS=[
  errors:['Zmiana wysięgu z ładunkiem poza udźwig dla nowego wysięgu.','Próba przy silnym wietrze bez uwzględnienia warunków z instrukcji.','Pomijanie obserwacji po zatrzymaniu.'],
  formula:'„Przeprowadzam próbę hamulca zmiany wysięgu na ładunku o znanej masie, przy wysięgu zgodnym z tablicą udźwigów. Po powolnej zmianie wysięgu zatrzymuję ruch i obserwuję, czy wysięg nie zmienia się samoczynnie pod obciążeniem. Pełzanie hamulca oznacza odłożenie ładunku i zgłoszenie usterki.”',
  related:[411,526,577,544]},
-{n:19,title:'Przeprowadzenie czynności związanych z zwolnieniem hamulca mechanizmu obrotu do pozycji wolno wiatrowej (na chorągiewkę)',
+{n:19,title:'Przeprowadzenie czynności związanych ze zwolnieniem hamulca mechanizmu obrotu do pozycji wolno wiatrowej (na chorągiewkę)',
  goal:'Ustawić żuraw po pracy tak, aby wysięgnik mógł swobodnie ustawiać się z wiatrem (pozycja wolno wiatrowa), co ogranicza obciążenia wiatrem na konstrukcję.',
  steps:['Zakończ pracę bez ładunku na haku; hak/zblocze ustaw w położeniu przewidzianym instrukcją (zwykle podniesione, bez zawieszonego ładunku i zawiesi grożących zaczepieniem).',
  'Ustaw wysięg/wodzak w położeniu wymaganym instrukcją dla pozycji wolno wiatrowej.',
@@ -247,8 +247,8 @@ const OTC_CARDS=[
 // --- UI kart OTC ---
 let otcCurrent=null,otcRevealed=false;
 function otcStat(card){return statFor('otc:cranes:'+card.n)}
-function otcMastery(card){return state.stats['otc:cranes:'+card.n]?.otcMastery||'practice'}
-function otcMasteryLabel(m){return {known:'🟢 Umiem',practice:'🟡 Ćwiczę',repeat:'🔴 Do powtórki'}[m]||'🟡 Ćwiczę'}
+function otcMastery(card){const x=state.stats['otc:cranes:'+card.n];return x?.otcMastery||((Number(x?.attempts)||0)>0?'practice':'new')}
+function otcMasteryLabel(m){return {known:'🟢 Umiem',practice:'🟡 Ćwiczę',repeat:'🔴 Do powtórki',new:'⚪ Jeszcze nie ćwiczona'}[m]||'⚪ Jeszcze nie ćwiczona'}
 function otcRandomCard(excludeN){
   const pool=OTC_CARDS.filter(c=>c.n!==excludeN);
   return pool[Math.floor(Math.random()*pool.length)];
@@ -434,7 +434,7 @@ function otcAnalyze760(card,transcript){
   return {score,covered:[],missing:score<70?[{text:'Kluczowe elementy formułki do komisji'}]:[],wordCount:t.split(/\s+/).filter(Boolean).length};
 }
 function otcVoiceSupported760(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
-function otcVoiceBlockHTML(prefix,hint){
+function otcVoiceBlockHTML(prefix,hint,showAnalyze=true){
   return `<div class="otc-voice">
     <div class="toolbar"><b>🎤 Odpowiedź ustna</b>
     <button class="secondary mini-btn" id="${prefix}Btn" onclick="toggleOtcVoice('${prefix}')">🎤 Nagraj odpowiedź</button></div>
@@ -442,7 +442,7 @@ function otcVoiceBlockHTML(prefix,hint){
     <div id="${prefix}Status" class="oral-voice-status">${otcVoiceSupported760()?'Transkrypcja mowy jest obsługiwana.':'Brak automatycznej transkrypcji w tej przeglądarce — wpisz odpowiedź ręcznie poniżej, analiza działa tak samo.'}</div>
     <audio id="${prefix}Playback" class="hidden" controls></audio>
     <textarea id="${prefix}Text" class="oral-transcript" placeholder="Twoja odpowiedź pojawi się tutaj. Możesz ją też wpisać lub poprawić ręcznie."></textarea>
-    <div class="row"><button class="secondary" onclick="analyzeOtcVoice('${prefix}')">🤖 Sprawdź kluczowe elementy</button></div>
+    ${showAnalyze?`<div class="row"><button class="secondary" onclick="analyzeOtcVoice('${prefix}')">🤖 Sprawdź kluczowe elementy</button></div>`:''}
     <div id="${prefix}Result"></div>
   </div>`;
 }
@@ -515,7 +515,7 @@ function otcAnalysisHTML760(analysis){
   return `<div class="oral-analysis" style="margin-top:10px">
     <div class="oral-score"><b>${analysis.score}%</b><span>${analysis.score>=88?'Odpowiedź kompletna, jak do komisji.':analysis.score>=68?'Dobra baza — komisja mogłaby dopytać o braki.':analysis.score>=42?'Częściowo poprawna — brakuje ważnych elementów.':'Za krótko albo nietrafione. Odsłoń wzorzec i spróbuj jeszcze raz.'}</span></div>
     <div class="oral-analysis-grid">
-      <div><b>✅ Wykryte elementy</b><ul>${covered.length?covered.map(x=>`<li>${escapeHtml(x.text)}</li>`).join(''):'<li>Brak pewnie wykrytych elementów.</li>'}</ul></div>
+      <div><b>✅ Elementy wzorca wykryte w Twojej odpowiedzi</b><ul>${covered.length?covered.map(x=>`<li>${escapeHtml(x.text)}${x.hits&&x.hits.length?` <span class="small">(rozpoznano: ${escapeHtml(x.hits.slice(0,4).join(', '))})</span>`:''}</li>`).join(''):'<li>Brak pewnie wykrytych elementów.</li>'}</ul></div>
       <div><b>📋 Czego zabrakło</b><ul>${missing.length?missing.map(x=>`<li>${escapeHtml(x.text)}</li>`).join(''):'<li>Nie wykryto istotnych braków.</li>'}</ul></div>
     </div></div>`;
 }
@@ -563,7 +563,7 @@ function startOtcSimulator(){
       <h2>${escapeHtml(card.title)}</h2>
       <p><b>Cel:</b> ${escapeHtml(card.goal)}</p>
       <p class="small">Masz 3 minuty. Powiedz na głos albo wpisz, jak wykonasz czynność krok po kroku i co powiesz komisji. Po zatwierdzeniu nie ma poprawy — komisja zada dopytania, wynik na końcu.</p>
-      ${otcVoiceBlockHTML('otcSimVoice','Nagraj odpowiedź albo wpisz ją ręcznie. Analiza pokaże się dopiero w wyniku końcowym.')}
+      ${otcVoiceBlockHTML('otcSimVoice','Nagraj odpowiedź albo wpisz ją ręcznie. Analiza pokaże się dopiero w wyniku końcowym.',false)}
       <div class="row" style="margin-top:10px"><button onclick="otcSimSubmitAnswer()">Zatwierdź odpowiedź (bez poprawy)</button></div>
     </div>`;
   panel.classList.remove('hidden');

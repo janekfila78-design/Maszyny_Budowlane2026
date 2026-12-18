@@ -1,5 +1,32 @@
+
+// 7.6.1: odmiana liczebników i centralna obsługa ekranów.
+function plural761(n,one,few,many){n=Math.abs(Number(n)||0);if(n===1)return one;const d=n%10,h=n%100;return d>=2&&d<=4&&!(h>=12&&h<=14)?few:many}
+function questionsWord761(n){return plural761(n,'pytanie','pytania','pytań')}
+function daysWord761(n){return plural761(n,'dzień','dni','dni')}
+function attemptsWord761(n){return plural761(n,'próba','próby','prób')}
+function errorsWord761(n){return plural761(n,'błąd','błędy','błędów')}
+const SCREEN_IDS_761=['machinePicker','setup','dashboard','quiz','academy','oralTrainer','result','stats','browser','questionDetail','diagnostics','achievements','syncPanel','mentorPanel','dailyPanel','weakMapPanel','otcPanel','deptPanel','examPlanPanel','settingsPanel'];
+function hideAllScreens761(except=null){SCREEN_IDS_761.forEach(id=>{if(id!==except)document.getElementById(id)?.classList.add('hidden')});document.getElementById('brakeOverlay')?.classList.add('hidden')}
+function visibleScreen761(){return SCREEN_IDS_761.find(id=>{const el=document.getElementById(id);return el&&!el.classList.contains('hidden')})||null}
+function activeNavForScreen761(screen){
+  if(!screen||screen==='dashboard')return 'start';
+  if(screen==='browser'||screen==='questionDetail')return 'baza';
+  if(screen==='stats'||screen==='achievements')return 'postep';
+  if(screen==='settingsPanel'||screen==='syncPanel'||screen==='diagnostics'||screen==='machinePicker')return 'wiecej';
+  return 'nauka';
+}
+function updateBottomNav761(){
+  const nav=document.getElementById('bottomNav');if(!nav)return;
+  const active=activeNavForScreen761(visibleScreen761());
+  nav.querySelectorAll('button[data-nav]').forEach(b=>{
+    const on=b.dataset.nav===active;
+    b.classList.toggle('active',on);
+    if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+}
+function scrollTop761(){try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}}
 const MACHINE_META={
-  cranes:{name:'Żurawie wieżowe',short:'Żurawie',emoji:'🏗️',questions:CRANE_QUESTIONS,images:309,key:'udt_zurawie_v2',session:'udt_zurawie_v2_session'},
+  cranes:{name:'Żurawie wieżowe',short:'Żurawie',emoji:'🏗️',questions:CRANE_QUESTIONS,images:310,key:'udt_zurawie_v2',session:'udt_zurawie_v2_session'},
   excavators:{name:'Koparki jednonaczyniowe kl. I',short:'Koparki',emoji:'🚜',questions:EXCAVATOR_QUESTIONS,images:50,key:'udt_koparki_kl1_v1',session:'udt_koparki_kl1_v1_session'},
   backhoes:{name:'Koparkoładowarki kl. III',short:'Koparkoład.',emoji:'🚜',questions:BACKHOE_QUESTIONS,images:50,key:'udt_koparkoladowarki_kl3_v1',session:'udt_koparkoladowarki_kl3_v1_session'},
   loaders:{name:'Ładowarki jednonaczyniowe kl. I',short:'Ładowarki',emoji:'🚜',questions:LOADER_QUESTIONS,images:50,key:'udt_ladowarki_kl1_v1',session:'udt_ladowarki_kl1_v1_session'}
@@ -41,17 +68,17 @@ function setMachine(id){
 }
 function showMachinePicker(addHistory=true){
   clearInterval(examTimerHandle);examSimulator=false;
-  document.getElementById('quiz')?.classList.add('hidden');
-  document.getElementById('result')?.classList.add('hidden');
-  document.getElementById('stats')?.classList.add('hidden');
-  document.getElementById('setup')?.classList.add('hidden');
-  document.getElementById('dashboard')?.classList.add('hidden');
-  document.getElementById('oralTrainer')?.classList.add('hidden');
+  hideAllScreens761('machinePicker');
   document.getElementById('machinePicker')?.classList.remove('hidden');
   if(addHistory && history.state?.udtView!=='modules')history.pushState({udtView:'modules'},'');
-  window.scrollTo({top:0,behavior:'smooth'});
+  updateBottomNav761();scrollTop761();
 }
-function hideMachinePicker(){document.getElementById('machinePicker')?.classList.add('hidden')}
+function hideMachinePicker(){document.getElementById('machinePicker')?.classList.add('hidden');updateBottomNav761()}
+function closeMachinePicker(){
+  hideMachinePicker();
+  // 7.6.1: zamknięcie wyboru modułu wraca na Start, a nie na pusty ekran.
+  if(!visibleScreen761())backToMenu();else updateBottomNav761();
+}
 function enterMachine(id,addHistory=true){
   if(!setMachine(id))return;
   hideMachinePicker();backToMenu();
@@ -213,6 +240,14 @@ function startWeakPool(selected){
 function calendarDayKey(date=new Date()){const x=new Date(date);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10)}
 function todayKey(){return calendarDayKey()}
 function registerStudyDay(){const d=todayKey();if(!state.studyDays.includes(d)){state.studyDays.push(d);state.studyDays=state.studyDays.slice(-400)}}
+function registerAnswerToday761(n=1){const d=todayKey();if(!state.todayAnswers||state.todayAnswers.d!==d)state.todayAnswers={d,n:0};state.todayAnswers.n+=Math.max(0,Number(n)||0)}
+function answersToday761(){
+  const d=todayKey(),t0=srsStartOfToday();
+  const counted=state.todayAnswers&&state.todayAnswers.d===d?Number(state.todayAnswers.n)||0:0;
+  const fromHistory=(state.history||[]).filter(h=>calendarDayKey(new Date(h.date))===d).reduce((sum,h)=>sum+(Number(h.count)||0),0);
+  const distinctToday=QUESTIONS.filter(q=>(Number(state.stats[q.id]?.lastAttempt)||0)>=t0).length;
+  return Math.max(counted,fromHistory,distinctToday);
+}
 function studyStreak(){const set=new Set(state.studyDays);let d=new Date(),n=0;for(;;){const k=calendarDayKey(d);if(!set.has(k))break;n++;d.setDate(d.getDate()-1)}return n}
 function masteryFor(q){const s=state.stats[q.id];if(!s||s.attempts<2)return 0;const rate=s.correct/s.attempts;if(s.attempts>=3&&rate>=.8)return 1;if(rate>=.5)return .5;return .15}
 function masteryPercent(){return Math.round(QUESTIONS.reduce((a,q)=>a+masteryFor(q),0)/QUESTIONS.length*100)}
@@ -231,16 +266,36 @@ function examSimVerdict(correctCount,total){
   const errors=Math.max(0,total-correctCount);
   return {pass:correctCount>=EXAM_SIM_PARAMS.passCorrect,errors,errorsLeft:EXAM_SIM_PARAMS.maxWrong-errors};
 }
-function startExamSimulator(){if(!confirm('Uruchomić symulator egzaminu teoretycznego UDT: 15 losowych pytań, 30 minut, zaliczenie od 11 poprawnych (maks. 4 błędne)? Bez podpowiedzi w trakcie — wynik poznasz dopiero na końcu.'))return;document.getElementById('mode').value='exam';examSimulator=true;activeWeaknessSession=false;examAnswers={};examFlags=new Set();examStartedAt=Date.now();examDeadline=examStartedAt+EXAM_SIM_PARAMS.minutes*60*1000;startNew(shuffle([...QUESTIONS]).slice(0,EXAM_SIM_PARAMS.questions));startExamTimer()}
+function startExamSimulator(){document.getElementById('mode').value='exam';examSimulator=true;activeWeaknessSession=false;examAnswers={};examFlags=new Set();examStartedAt=Date.now();examDeadline=examStartedAt+EXAM_SIM_PARAMS.minutes*60*1000;startNew(shuffle([...QUESTIONS]).slice(0,EXAM_SIM_PARAMS.questions));startExamTimer()}
 function startExamTimer(){clearInterval(examTimerHandle);const stat=document.getElementById('timerStat'),out=document.getElementById('examTimer');if(!examSimulator){stat.classList.add('hidden');out.classList.remove('timer-danger');return}stat.classList.remove('hidden');const tick=()=>{const left=Math.max(0,examDeadline-Date.now()),sec=Math.ceil(left/1000),m=Math.floor(sec/60),s=sec%60;out.textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;out.classList.toggle('timer-danger',sec<=300);if(left<=0){clearInterval(examTimerHandle);alert('Czas minął. Test zostanie zakończony.');finish(true)}};tick();examTimerHandle=setInterval(tick,1000)}
-function startNew(customPool=null){document.getElementById('setupError').textContent='';if(!customPool)examSimulator=false;activeWeaknessSession=customPool?activeWeaknessSession:document.getElementById('source').value==='weaknesses';mode=document.getElementById('mode').value;let list=customPool||filteredQuestions();let n=Math.max(1,Math.min(parseInt(document.getElementById('count').value||20,10),list.length));if(!list.length){document.getElementById('setupError').textContent=document.getElementById('source').value==='weaknesses'&&QUESTIONS.some(isWeakQuestion)?'Wszystkie słabości czekają na kolejny termin powtórki.':'Ta pula jest pusta. Najpierw przerób kilka pytań albo dodaj ulubione.';return}pool=customPool?[...customPool]:list.slice(0,n);
-  if(!customPool&&document.getElementById('source').value==='weaknesses'){
-    state.weakSessionSeq=(Number(state.weakSessionSeq)||0)+1;
+function startNew(customPool=null){
+  document.getElementById('setupError').textContent='';
+  mode=document.getElementById('mode').value;
+  // 7.6.1: tryb „Egzamin” w Nowej sesji ABC to ten sam symulator UDT:
+  // 15 pytań, 30 minut, zaliczenie od 11/15, bez podpowiedzi w trakcie.
+  const examFromSetup=!customPool&&mode==='exam';
+  if(examFromSetup){
+    examSimulator=true;activeWeaknessSession=false;examAnswers={};examFlags=new Set();
+    examStartedAt=Date.now();examDeadline=examStartedAt+EXAM_SIM_PARAMS.minutes*60*1000;
+    document.getElementById('count').value=EXAM_SIM_PARAMS.questions;
+  }else if(!customPool)examSimulator=false;
+  activeWeaknessSession=customPool?activeWeaknessSession:document.getElementById('source').value==='weaknesses';
+  let list=customPool||filteredQuestions();
+  let n=examFromSetup?EXAM_SIM_PARAMS.questions:Math.max(1,Math.min(parseInt(document.getElementById('count').value||20,10),list.length));
+  if(!list.length){document.getElementById('setupError').textContent=document.getElementById('source').value==='weaknesses'&&QUESTIONS.some(isWeakQuestion)?'Wszystkie słabości czekają na kolejny termin powtórki.':'Ta pula jest pusta. Najpierw przerób kilka pytań albo dodaj ulubione.';return}
+  pool=customPool?[...customPool]:list.slice(0,n);
+  // Każda sesja ma własny numer dla treningu słabości, także sesja zwykła
+  // i pojedyncze pytanie z Bazy — poprawna odpowiedź zawsze liczy się do
+  // postępu słabości (z zachowaniem odstępów czasowych).
+  state.weakSessionSeq=(Number(state.weakSessionSeq)||0)+1;
+  if(document.getElementById('source').value==='weaknesses'||activeWeaknessSession){
     pool.forEach(q=>{statFor(q.id).lastWeakShownSession=state.weakSessionSeq});
-    saveState();
   }
-  current=0;correct=0;answered=false;answersLog=[];showQuiz();saveSession();render()}
-function showQuiz(){document.getElementById('setup').classList.add('hidden');document.getElementById('dashboard').classList.add('hidden');document.getElementById('result').classList.add('hidden');document.getElementById('stats').classList.add('hidden');const q=document.getElementById('quiz');q.classList.remove('hidden');q.classList.toggle('exam-mode',examSimulator)}
+  saveState();
+  current=0;correct=0;answered=false;answersLog=[];showQuiz();saveSession();render();
+  if(examSimulator)startExamTimer();
+}
+function showQuiz(){hideAllScreens761('quiz');const q=document.getElementById('quiz');q.classList.remove('hidden');q.classList.toggle('exam-mode',examSimulator);updateBottomNav761();scrollTop761()}
 let answerStartedAt=Date.now();
 const answerEffects=[];
 function addAnswerEffect(fn){if(typeof fn==='function'&&!answerEffects.includes(fn))answerEffects.push(fn)}
@@ -252,11 +307,9 @@ function goToExamQuestion(i){if(!examSimulator||i<0||i>=pool.length)return;curre
 function examPrev(){goToExamQuestion(Math.max(0,current-1))}
 function examNext(){goToExamQuestion(Math.min(pool.length-1,current+1))}
 function toggleExamFlag(){if(examFlags.has(current))examFlags.delete(current);else examFlags.add(current);renderExamNavigator();saveSession()}
-function choose(idx){if(answered&&!examSimulator)return;const item=pool[current],buttons=[...document.querySelectorAll('.answer')],isGood=idx===item.correct;if(examSimulator){const old=examAnswers[current];if(old){correct-=old.isGood?1:0;answersLog=answersLog.filter(x=>x.index!==current)}examAnswers[current]={chosen:idx,correct:item.correct,isGood};correct+=isGood?1:0;answersLog.push({index:current,id:item.id,chosen:idx,correct:item.correct,isGood});answered=true;buttons.forEach((b,i)=>b.classList.toggle('selected',i===idx));document.getElementById('ok').textContent='—';document.getElementById('pct').textContent='—';renderExamNavigator();saveSession();return}answered=true;buttons.forEach(b=>b.disabled=true);if(isGood)correct++;const st=statFor(item.id);st.attempts++;registerStudyDay();state.xp=(state.xp||0)+(isGood?10:3);if(isGood){st.correct++;if((st.wrong||0)>0){
-    if(activeWeaknessSession)registerWeakAnswer(st,true);
-  }
+function choose(idx){if(answered&&!examSimulator)return;const item=pool[current],buttons=[...document.querySelectorAll('.answer')],isGood=idx===item.correct;if(examSimulator){const old=examAnswers[current];if(old){correct-=old.isGood?1:0;answersLog=answersLog.filter(x=>x.index!==current)}examAnswers[current]={chosen:idx,correct:item.correct,isGood};correct+=isGood?1:0;answersLog.push({index:current,id:item.id,chosen:idx,correct:item.correct,isGood});answered=true;buttons.forEach((b,i)=>b.classList.toggle('selected',i===idx));document.getElementById('ok').textContent='—';document.getElementById('pct').textContent='—';renderExamNavigator();saveSession();return}answered=true;buttons.forEach(b=>b.disabled=true);if(isGood)correct++;const st=statFor(item.id);st.attempts++;registerStudyDay();registerAnswerToday761(1);state.xp=(state.xp||0)+(isGood?10:3);if(isGood){st.correct++;if((st.wrong||0)>0)registerWeakAnswer(st,true);
   updateSRS(st,true);state.totalCorrect=(state.totalCorrect||0)+1;state.currentStreakCorrect=(state.currentStreakCorrect||0)+1;state.bestStreakCorrect=Math.max(state.bestStreakCorrect||0,state.currentStreakCorrect)}else{st.wrong++;st.weakStreak=0;st.lastWeakSuccessAt=0;updateSRS(st,false);state.currentStreakCorrect=0}answersLog.push({id:item.id,chosen:idx,correct:item.correct,isGood});buttons[item.correct]?.classList.add('good');if(!isGood)buttons[idx]?.classList.add('bad');const fb=document.getElementById('feedback');fb.className=`feedback ${isGood?'good':'bad'}`;fb.textContent=isGood?'Dobrze. Jedziemy dalej.':`Źle. Poprawna: ${String.fromCharCode(65+item.correct)}. ${clean(item.correctText)}`;
-  if((st.wrong||0)>0||!isGood)fb.textContent+=` | 🎯 Słabość: ${Math.min(WEAK_TARGET,weakProgress(st))}/${WEAK_TARGET}${weakProgress(st)>=WEAK_TARGET?' — opanowana!':(isGood&&activeWeaknessSession&&weakProgress(st)>0?' — następna za '+weakWaitText(Math.max(0,weakNextDue(st)-Date.now())):'')}`;document.getElementById('ok').textContent=correct;document.getElementById('pct').textContent=`${Math.round(correct/(current+1)*100)}%`;document.getElementById('bar').style.width=`${(current+1)/pool.length*100}%`;document.getElementById('next').classList.remove('hidden');const elapsed=Math.max(1,Math.round((Date.now()-answerStartedAt)/1000));runAnswerEffects({item,idx,isGood,elapsed});saveState();saveSession()}
+  if((st.wrong||0)>0||!isGood)fb.textContent+=` | 🎯 Słabość: ${Math.min(WEAK_TARGET,weakProgress(st))}/${WEAK_TARGET}${weakProgress(st)>=WEAK_TARGET?' — opanowana!':(isGood&&weakProgress(st)>0&&weakProgress(st)<WEAK_TARGET?' — następna za '+weakWaitText(Math.max(0,weakNextDue(st)-Date.now())):'')}`;document.getElementById('ok').textContent=correct;document.getElementById('pct').textContent=`${Math.round(correct/(current+1)*100)}%`;document.getElementById('bar').style.width=`${(current+1)/pool.length*100}%`;document.getElementById('next').classList.remove('hidden');const elapsed=Math.max(1,Math.round((Date.now()-answerStartedAt)/1000));runAnswerEffects({item,idx,isGood,elapsed});saveState();saveSession()}
 function nextQuestion(){if(!answered)return;if(examSimulator){examNext();return}current++;if(current>=pool.length)finish(true);else{saveSession();render()}}
 function launchConfetti(){
   const layer=document.createElement('div');layer.className='confetti-layer';document.body.appendChild(layer);
@@ -264,7 +317,7 @@ function launchConfetti(){
   for(let i=0;i<70;i++){const e=document.createElement('span');e.textContent=chars[i%chars.length];e.style.left=(Math.random()*100)+'vw';e.style.animationDelay=(Math.random()*.7)+'s';e.style.animationDuration=(1.8+Math.random()*1.8)+'s';e.style.fontSize=(14+Math.random()*18)+'px';layer.appendChild(e)}
   setTimeout(()=>layer.remove(),4200)
 }
-function finish(completed=false,skipConfirm=false){if(examSimulator){const unanswered=pool.length-Object.keys(examAnswers).length;if(unanswered&&!skipConfirm&&!confirm(`Pozostało ${unanswered} pytań bez odpowiedzi. Na pewno zakończyć?`))return}else if(!completed&&!skipConfirm&&!confirm('Zakończyć test teraz? Wynik zostanie policzony tylko z udzielonych odpowiedzi.'))return;clearInterval(examTimerHandle);const wasSimulator=examSimulator;const endedAt=Date.now();const elapsedSec=wasSimulator?Math.max(0,Math.round((endedAt-(examStartedAt||endedAt))/1000)):0;if(wasSimulator){answersLog.forEach(x=>{const st=statFor(x.id);st.attempts++;if(x.isGood){st.correct++;updateSRS(st,true)}else{st.wrong++;st.weakStreak=0;st.lastWeakSuccessAt=0;updateSRS(st,false)}});registerStudyDay();state.xp=(state.xp||0)+correct*10+(answersLog.length-correct)*3;state.totalCorrect=(state.totalCorrect||0)+correct}examSimulator=false;activeWeaknessSession=false;document.getElementById('timerStat').classList.add('hidden');const answeredCount=answersLog.length;if(!answeredCount){backToMenu();return}localStorage.removeItem(SESSION_KEY);document.getElementById('quiz').classList.add('hidden');document.getElementById('result').classList.remove('hidden');const pct=Math.round(correct/(wasSimulator?pool.length:answeredCount)*100),wrong=answersLog.filter(x=>!x.isGood),unansweredItems=wasSimulator?pool.filter((q,i)=>!examAnswers[i]):[],verdict=wasSimulator?examSimVerdict(correct,pool.length):null;document.getElementById('resultText').textContent=wasSimulator?`${correct}/${pool.length} poprawnych — ${pct}%.`:`${correct}/${answeredCount} poprawnych — ${pct}%.`;const timeText=wasSimulator?`${String(Math.floor(elapsedSec/60)).padStart(2,'0')}:${String(elapsedSec%60).padStart(2,'0')}`:'';document.getElementById('resultMeta').innerHTML=(completed?`Ukończono ${answeredCount} pytań.`:`Odpowiedziano na ${answeredCount} z ${pool.length} pytań.`)+(wasSimulator?`<div class="${verdict.pass?'exam-pass':'exam-fail'}">${verdict.pass?'✅ EGZAMIN ZALICZONY':'❌ EGZAMIN NIEZALICZONY'} — zaliczenie od ${EXAM_SIM_PARAMS.passCorrect}/${pool.length} poprawnych (maks. ${EXAM_SIM_PARAMS.maxWrong} błędne). ${verdict.errorsLeft>=0?`Błędów: ${verdict.errors} z limitu ${EXAM_SIM_PARAMS.maxWrong} — do limitu ${verdict.errorsLeft===0?'nie zostało nic':`zostało ${verdict.errorsLeft}`}.`:`Błędów: ${verdict.errors} — o ${Math.abs(verdict.errorsLeft)} ponad limit ${EXAM_SIM_PARAMS.maxWrong}.`}</div><div class="exam-summary"><div><span class="small">Poprawne</span><b>${correct}/${pool.length}</b></div><div><span class="small">Błędne</span><b>${wrong.length}</b></div><div><span class="small">Pominięte</span><b>${unansweredItems.length}</b></div></div><div class="result-time">⏱️ Czas rozwiązania: <b>${timeText}</b> z ${EXAM_SIM_PARAMS.minutes}:00</div>`:'');state.history.unshift({date:new Date().toISOString(),mode:wasSimulator?'simulator':mode,count:wasSimulator?pool.length:answeredCount,correct,pct,completed,elapsedSec,unanswered:unansweredItems.length,pass:wasSimulator?verdict.pass:undefined});state.history=state.history.slice(0,30);saveState();
+function finish(completed=false,skipConfirm=false){clearInterval(examTimerHandle);const wasSimulator=examSimulator;const endedAt=Date.now();const elapsedSec=wasSimulator?Math.max(0,Math.round((endedAt-(examStartedAt||endedAt))/1000)):0;if(wasSimulator){answersLog.forEach(x=>{const st=statFor(x.id);st.attempts++;if(x.isGood){st.correct++;updateSRS(st,true)}else{st.wrong++;st.weakStreak=0;st.lastWeakSuccessAt=0;updateSRS(st,false)}});registerStudyDay();registerAnswerToday761(answersLog.length);state.xp=(state.xp||0)+correct*10+(answersLog.length-correct)*3;state.totalCorrect=(state.totalCorrect||0)+correct}examSimulator=false;activeWeaknessSession=false;document.getElementById('timerStat').classList.add('hidden');const answeredCount=answersLog.length;if(!answeredCount){backToMenu();return}localStorage.removeItem(SESSION_KEY);hideAllScreens761('result');document.getElementById('result').classList.remove('hidden');updateBottomNav761();scrollTop761();const pct=Math.round(correct/(wasSimulator?pool.length:answeredCount)*100),wrong=answersLog.filter(x=>!x.isGood),unansweredItems=wasSimulator?pool.filter((q,i)=>!examAnswers[i]):[],verdict=wasSimulator?examSimVerdict(correct,pool.length):null;document.getElementById('resultText').textContent=wasSimulator?`${correct}/${pool.length} poprawnych — ${pct}%.`:`${correct}/${answeredCount} poprawnych — ${pct}%.`;const timeText=wasSimulator?`${String(Math.floor(elapsedSec/60)).padStart(2,'0')}:${String(elapsedSec%60).padStart(2,'0')}`:'';document.getElementById('resultMeta').innerHTML=(completed?`Ukończono ${answeredCount} pytań.`:`Odpowiedziano na ${answeredCount} z ${pool.length} pytań.`)+(wasSimulator?`<div class="${verdict.pass?'exam-pass':'exam-fail'}">${verdict.pass?'✅ EGZAMIN ZALICZONY':'❌ EGZAMIN NIEZALICZONY'} — zaliczenie od ${EXAM_SIM_PARAMS.passCorrect}/${pool.length} poprawnych (maks. ${EXAM_SIM_PARAMS.maxWrong} błędne). ${verdict.errorsLeft>=0?`Błędów: ${verdict.errors} z limitu ${EXAM_SIM_PARAMS.maxWrong} — do limitu ${verdict.errorsLeft===0?'nie zostało nic':`zostało ${verdict.errorsLeft}`}.`:`Błędów: ${verdict.errors} — o ${Math.abs(verdict.errorsLeft)} ponad limit ${EXAM_SIM_PARAMS.maxWrong}.`}</div><div class="exam-summary"><div><span class="small">Poprawne</span><b>${correct}/${pool.length}</b></div><div><span class="small">Błędne</span><b>${wrong.length}</b></div><div><span class="small">Pominięte</span><b>${unansweredItems.length}</b></div></div><div class="result-time">⏱️ Czas rozwiązania: <b>${timeText}</b> z ${EXAM_SIM_PARAMS.minutes}:00</div>`:'');state.history.unshift({date:new Date().toISOString(),mode:wasSimulator?'simulator':mode,count:wasSimulator?pool.length:answeredCount,correct,pct,completed,elapsedSec,unanswered:unansweredItems.length,pass:wasSimulator?verdict.pass:undefined});state.history=state.history.slice(0,30);saveState();
 // Pierwszy kafelek Planu dnia: zalicz dopiero pełną, uruchomioną z niego sesję 8 pytań.
 try{
   const raw=sessionStorage.getItem('udt_home_theory_session');
@@ -287,35 +340,68 @@ if(wasSimulator&&verdict&&verdict.pass)setTimeout(launchConfetti,120);renderRevi
 function renderReview(wrong,unansweredItems=[]){const box=document.getElementById('reviewBox');box.innerHTML='';if(!wrong.length&&!unansweredItems.length){box.innerHTML='<div class="feedback good" style="display:block">Bez błędów. No i tak ma być.</div>';return}if(wrong.length){const title=document.createElement('h2');title.textContent=`Błędne odpowiedzi (${wrong.length})`;box.appendChild(title);wrong.forEach(x=>{const q=QUESTIONS.find(z=>z.id===x.id),d=document.createElement('div');d.className='review';d.innerHTML=`<b>Pytanie ${q.id}: ${escapeHtml(clean(q.q))}</b><div class="badText">Twoja: ${letter(x.chosen)}. ${escapeHtml(clean(q.a[x.chosen]))}</div><div class="goodText">Poprawna: ${letter(q.correct)}. ${escapeHtml(clean(q.correctText))}</div>`;box.appendChild(d)})}if(unansweredItems.length){const title=document.createElement('h2');title.textContent=`Pominięte pytania (${unansweredItems.length})`;box.appendChild(title);unansweredItems.forEach(q=>{const d=document.createElement('div');d.className='review';d.innerHTML=`<b>Pytanie ${q.id}: ${escapeHtml(clean(q.q))}</b><div class="goodText">Poprawna: ${letter(q.correct)}. ${escapeHtml(clean(q.correctText))}</div>`;box.appendChild(d)})}}
 
 function retryWrong(){const p=(window.__lastWrong||[]).filter(Boolean);if(p.length)startNew(shuffle(p))}
-function backToMenu(){document.getElementById('oralTrainer')?.classList.add('hidden');document.getElementById('academy')?.classList.add('hidden');clearInterval(examTimerHandle);examSimulator=false;activeWeaknessSession=false;document.getElementById('timerStat').classList.add('hidden');document.getElementById('quiz').classList.add('hidden');document.getElementById('result').classList.add('hidden');document.getElementById('stats').classList.add('hidden');document.getElementById('setup').classList.remove('hidden');document.getElementById('dashboard').classList.remove('hidden');updatePoolInfo();updateDashboard();checkResume()}
+function backToMenu(){
+  clearInterval(examTimerHandle);examSimulator=false;activeWeaknessSession=false;
+  document.getElementById('timerStat')?.classList.add('hidden');
+  hideAllScreens761('dashboard');
+  document.getElementById('dashboard')?.classList.remove('hidden');
+  updatePoolInfo();updateDashboard();checkResume();updateBottomNav761();scrollTop761();
+}
 function toggleFavorite(){const id=pool[current].id,i=state.favorites.indexOf(id);if(i>=0)state.favorites.splice(i,1);else state.favorites.push(id);saveState();document.getElementById('favBtn').textContent=state.favorites.includes(id)?'★':'☆'}
 function saveSession(){localStorage.setItem(SESSION_KEY,JSON.stringify({poolIds:pool.map(q=>q.id),current,correct,answered,mode,answersLog,activeWeaknessSession,examSimulator,examDeadline,examStartedAt,examAnswers,examFlags:[...examFlags]}))}
 function checkResume(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');document.getElementById('resumeBtn').classList.toggle('hidden',!s||!s.poolIds?.length)}catch(e){document.getElementById('resumeBtn').classList.add('hidden')}}
 function resumeSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY));pool=s.poolIds.map(id=>QUESTIONS.find(q=>q.id===id)).filter(Boolean);current=s.current||0;correct=s.correct||0;answered=false;mode=s.mode||'learn';answersLog=s.answersLog||[];activeWeaknessSession=!!s.activeWeaknessSession;examSimulator=!!s.examSimulator;examDeadline=s.examDeadline||0;examStartedAt=s.examStartedAt||Date.now();examAnswers=s.examAnswers||{};examFlags=new Set(s.examFlags||[]);showQuiz();render();startExamTimer()}catch(e){localStorage.removeItem(SESSION_KEY);backToMenu()}}
 function updateDashboard(){
-  const vals=Object.values(state.stats),attempts=vals.reduce((a,x)=>a+x.attempts,0),corrects=vals.reduce((a,x)=>a+x.correct,0),wrong=vals.filter(x=>x.wrong>0).length,seen=vals.filter(x=>x.attempts>0).length,mastery=masteryPercent(),lv=xpLevel();
+  const vals=QUESTIONS.map(q=>state.stats[q.id]).filter(Boolean),attempts=vals.reduce((a,x)=>a+(Number(x.attempts)||0),0),corrects=vals.reduce((a,x)=>a+(Number(x.correct)||0),0),wrong=vals.filter(x=>(Number(x.wrong)||0)>0).length,seen=vals.filter(x=>(Number(x.attempts)||0)>0).length,mastery=masteryPercent(),lv=xpLevel();
   const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
   const setWidth=(id,value)=>{const el=document.getElementById(id);if(el)el.style.width=value};
   setText('dAccuracy',`${attempts?Math.round(corrects/attempts*100):0}%`);
   setText('dSeen',`${seen}/${QUESTIONS.length}`);
   setText('dWrong',wrong);
-  setText('dStreak',`${studyStreak()} dni`);
+  setText('dStreak',`${studyStreak()} ${daysWord761(studyStreak())}`);
   setText('dMastery',`${mastery}%`);
   setWidth('masteryBar',`${mastery}%`);
   setText('dLevel',`Poziom ${lv.level}`);
   setText('dXpText',`${state.xp||0} XP • do kolejnego: ${Math.max(0,lv.end-(state.xp||0))}`);
   setWidth('xpBar',`${lv.pct}%`);
   const due=srsTodayQueue(),backlog=srsDueQuestions().length,hard=QUESTIONS.filter(q=>(state.stats[q.id]?.wrong||0)>0).sort((a,b)=>smartWeight(b)-smartWeight(a)).slice(0,3);
-  setText('recommendText',due.length?`SRS na dziś: ${due.length} pytań${backlog>due.length?` (zaległych razem: ${backlog})`:''}. Uruchom Inteligentne powtórki.`:srsDoneToday()>0&&backlog>0?`Dzienny limit powtórek wykonany (${srsDoneToday()}). Reszta (${backlog}) poczeka do jutra — możesz dorzucić nowe pytania.`:hard.length?`Powtórz pytania ${hard.map(q=>q.id).join(', ')} — to obecnie Twoje najsłabsze punkty.`:seen?`Dobra robota. SRS sam przypomni pytania, gdy przyjdzie pora na utrwalenie.`:'Rozwiąż pierwszą sesję, a aplikacja wskaże słabe punkty.');
+  setText('recommendText',due.length?`SRS na dziś: ${due.length} ${questionsWord761(due.length)}${backlog>due.length?` (zaległych razem: ${backlog})`:''}. Uruchom Inteligentne powtórki.`:srsDoneToday()>0&&backlog>0?`Dzienny limit powtórek wykonany (${srsDoneToday()}). Reszta (${backlog}) poczeka do jutra — możesz dorzucić nowe pytania.`:hard.length?`Powtórz pytania ${hard.map(q=>q.id).join(', ')} — to obecnie Twoje najsłabsze punkty.`:seen?`Dobra robota. SRS sam przypomni pytania, gdy przyjdzie pora na utrwalenie.`:'Rozwiąż pierwszą sesję, a aplikacja wskaże słabe punkty.');
 }
-function showStats(){hideMainPanels();document.getElementById('stats').classList.remove('hidden');const vals=Object.values(state.stats),attempts=vals.reduce((a,x)=>a+x.attempts,0),corrects=vals.reduce((a,x)=>a+x.correct,0);const hard=QUESTIONS.filter(q=>(state.stats[q.id]?.attempts||0)>0).sort((a,b)=>smartWeight(b)-smartWeight(a)).slice(0,12);let html=`<div class="row"><div class="stat"><span class="small">Łączne odpowiedzi</span><b>${attempts}</b></div><div class="stat"><span class="small">Poprawne</span><b>${corrects}</b></div><div class="stat"><span class="small">Najlepsza seria</span><b>${state.bestStreakCorrect||0}</b></div><div class="stat"><span class="small">Opanowanie</span><b>${masteryPercent()}%</b></div></div><h2 style="margin-top:18px">Najtrudniejsze pytania</h2>`;html+=hard.length?hard.map(q=>{const x=state.stats[q.id];return `<div class="history-item" onclick="openQuestionDetail(${q.id})" style="cursor:pointer"><span>Pytanie ${q.id}</span><b>${Math.round(x.correct/x.attempts*100)}% (${x.attempts} prób)</b></div>`}).join(''):'<p class="small">Brak danych.</p>';html+='<h2 style="margin-top:18px">Historia testów</h2>';html+=state.history.length?state.history.map(h=>`<div class="history-item"><span>${new Date(h.date).toLocaleString('pl-PL')} • ${h.mode==='exam'?'egzamin':'nauka'} • ${h.count} pytań</span><b>${h.pct}%</b></div>`).join(''):'<p class="small">Brak ukończonych testów.</p>';document.getElementById('statsBody').innerHTML=html}
-function hideMainPanels(){['setup','dashboard','quiz','result','stats','browser','questionDetail','achievements','diagnostics','academy'].forEach(id=>document.getElementById(id).classList.add('hidden'))}
+function hardestQuestions761(limit=12){
+  return QUESTIONS.filter(q=>{const x=state.stats[q.id];return x&&(Number(x.attempts)||0)>0&&(Number(x.wrong)||0)>0})
+    .sort((a,b)=>{const x=state.stats[a.id],y=state.stats[b.id];return (x.correct/x.attempts)-(y.correct/y.attempts)||(y.wrong-x.wrong)||(y.attempts-x.attempts)})
+    .slice(0,limit);
+}
+function showStats(){hideMainPanels();document.getElementById('stats').classList.remove('hidden');const vals=QUESTIONS.map(q=>state.stats[q.id]).filter(Boolean),attempts=vals.reduce((a,x)=>a+(Number(x.attempts)||0),0),corrects=vals.reduce((a,x)=>a+(Number(x.correct)||0),0);const hard=hardestQuestions761(12);let html=`<div class="row"><div class="stat"><span class="small">Łączne odpowiedzi</span><b>${attempts}</b></div><div class="stat"><span class="small">Poprawne</span><b>${corrects}</b></div><div class="stat"><span class="small">Najlepsza seria</span><b>${state.bestStreakCorrect||0}</b></div><div class="stat"><span class="small">Opanowanie</span><b>${masteryPercent()}%</b></div></div><h2 style="margin-top:18px">Najtrudniejsze pytania</h2>`;html+=hard.length?hard.map(q=>{const x=state.stats[q.id];return `<div class="history-item" onclick="openQuestionDetail(${q.id})" style="cursor:pointer"><span>Pytanie ${q.id}</span><b>${Math.round(x.correct/x.attempts*100)}% (${x.attempts} ${attemptsWord761(x.attempts)})</b></div>`}).join(''):'<p class="small">Brak danych.</p>';html+='<h2 style="margin-top:18px">Historia testów</h2>';html+=state.history.length?state.history.map(h=>`<div class="history-item"><span>${new Date(h.date).toLocaleString('pl-PL')} • ${h.mode==='exam'?'egzamin':'nauka'} • ${h.count} ${questionsWord761(h.count)}</span><b>${h.pct}%</b></div>`).join(''):'<p class="small">Brak ukończonych testów.</p>';document.getElementById('statsBody').innerHTML=html}
+function hideMainPanels(){hideAllScreens761();updateBottomNav761();scrollTop761()}
 function hideStats(){backToMenu()}
 function saveCurrentNote(){if(!pool.length)return;const id=pool[current].id,t=document.getElementById('noteText').value.trim();if(t)state.notes[id]=t;else delete state.notes[id];saveState();alert(t?'Notatka zapisana.':'Notatka usunięta.')}
 function questionStatus(q){const x=state.stats[q.id];if(!x||!x.attempts)return 'unseen';const r=x.correct/x.attempts;if(x.attempts>=3&&r>=.8)return 'mastered';if(r<.5||x.wrong>=3)return 'hard';return 'learning'}
 function showQuestionBrowser(){hideMainPanels();document.getElementById('browser').classList.remove('hidden');renderQuestionBrowser()}
-function renderQuestionBrowser(){const inp=document.getElementById('questionSearch'),sel=document.getElementById('questionStatus');if(!inp||!sel)return;const term=clean(inp.value).toLowerCase(),status=sel.value;let list=QUESTIONS.filter(q=>!term||String(q.id).includes(term)||clean(q.q).toLowerCase().includes(term));if(status==='notes')list=list.filter(q=>state.notes[q.id]);else if(status==='favorites')list=list.filter(q=>state.favorites.includes(q.id));else if(status!=='all')list=list.filter(q=>questionStatus(q)===status);document.getElementById('questionList').innerHTML=list.slice(0,300).map(q=>{const st=questionStatus(q),x=state.stats[q.id],score=x?`${Math.round(x.correct/x.attempts*100)}%`:'—';return `<div class="q-row" onclick="openQuestionDetail(${q.id})"><span class="q-dot ${st}"></span><div class="q-preview"><b>${state.favorites.includes(q.id)?'★ ':''}Pytanie ${q.id}${state.notes[q.id]?' 📝':''}</b><span>${escapeHtml(clean(q.q))}</span></div><b>${score}</b></div>`}).join('')+(list.length>300?`<p class="small">Pokazano pierwsze 300 z ${list.length} wyników — zawęź wyszukiwanie.</p>`:'')}
-function openQuestionDetail(id){const q=QUESTIONS.find(x=>x.id===id);if(!q)return;hideMainPanels();const x=state.stats[id],note=state.notes[id]||'';let html=`<div class="toolbar"><h1>Pytanie ${id}</h1><button class="secondary" onclick="showQuestionBrowser()">Wróć</button></div><div class="question">${escapeHtml(clean(q.q))}</div>`;if(q.img)html+=`<img class="qimg" src="${q.img}" onclick="openImage(this.src)">`;html+=q.a.map((a,i)=>`<div class="detail-answer ${i===q.correct?'goodText':''}"><b>${letter(i)}.</b> ${escapeHtml(clean(a))}${i===q.correct?' ✓':''}</div>`).join('');html+=`<p class="small">Statystyka: ${x?`${x.correct}/${x.attempts} poprawnych • ${x.wrong} błędów`:'jeszcze nieprzerobione'}</p><div class="note-box"><b>📝 Notatka</b><textarea id="detailNote">${escapeHtml(note)}</textarea><div class="row" style="margin-top:8px"><button onclick="saveDetailNote(${id})">Zapisz notatkę</button><button class="secondary" onclick="startSingleQuestion(${id})">Rozwiąż to pytanie</button></div></div>`;document.getElementById('questionDetail').innerHTML=html;document.getElementById('questionDetail').classList.remove('hidden')}
+function renderQuestionBrowser(){const inp=document.getElementById('questionSearch'),sel=document.getElementById('questionStatus');if(!inp||!sel)return;const term=clean(inp.value).toLowerCase(),status=sel.value;let list=QUESTIONS.filter(q=>!term||String(q.id).includes(term)||clean(q.q).toLowerCase().includes(term));if(status==='notes')list=list.filter(q=>state.notes[q.id]);else if(status==='favorites')list=list.filter(q=>state.favorites.includes(q.id));else if(status!=='all')list=list.filter(q=>questionStatus(q)===status);document.getElementById('questionList').innerHTML=list.slice(0,300).map(q=>{const st=questionStatus(q),x=state.stats[q.id],score=x&&(Number(x.attempts)||0)>0?`${Math.round(x.correct/x.attempts*100)}%`:'—';return `<div class="q-row" onclick="openQuestionDetail(${q.id})"><span class="q-dot ${st}"></span><div class="q-preview"><b>${state.favorites.includes(q.id)?'★ ':''}Pytanie ${q.id}${state.notes[q.id]?' 📝':''}</b><span>${escapeHtml(clean(q.q))}</span></div><b>${score}</b></div>`}).join('')+(list.length>300?`<p class="small">Pokazano pierwsze 300 z ${list.length} wyników — zawęź wyszukiwanie.</p>`:'')}
+function openQuestionDetail(id){
+  const q=QUESTIONS.find(x=>x.id===id);if(!q)return;
+  hideMainPanels();
+  const x=state.stats[id],note=state.notes[id]||'';
+  const attempts=Number(x?.attempts)||0;
+  let html=`<div class="toolbar"><h1>Pytanie ${id}</h1><button class="secondary" onclick="showQuestionBrowser()">Wróć</button></div><div class="question">${escapeHtml(clean(q.q))}</div>`;
+  if(q.img)html+=`<img class="qimg" src="${q.img}" onclick="openImage(this.src)">`;
+  // 7.6.1: podgląd nie zdradza poprawnej odpowiedzi i nie liczy się do postępu.
+  html+=q.a.map((a,i)=>`<div class="detail-answer" data-detail-answer="${i}"><b>${letter(i)}.</b> ${escapeHtml(clean(a))}<span class="detail-correct-mark hidden"> ✓ poprawna</span></div>`).join('');
+  html+=`<div class="row" style="margin-top:10px"><button class="secondary" id="revealDetailBtn" onclick="revealDetailAnswer(${id})">👁️ Pokaż poprawną odpowiedź</button></div>`;
+  html+=`<p class="small">Statystyka: ${attempts?`${x.correct}/${attempts} poprawnych • ${x.wrong} ${errorsWord761(x.wrong)}`:'jeszcze nieprzerobione — sam podgląd nie liczy się do postępu'}</p><div class="note-box"><b>📝 Notatka</b><textarea id="detailNote">${escapeHtml(note)}</textarea><div class="row" style="margin-top:8px"><button onclick="saveDetailNote(${id})">Zapisz notatkę</button><button class="secondary" onclick="startSingleQuestion(${id})">Rozwiąż to pytanie</button></div></div>`;
+  document.getElementById('questionDetail').innerHTML=html;
+  document.getElementById('questionDetail').classList.remove('hidden');
+  updateBottomNav761();scrollTop761();
+}
+function revealDetailAnswer(id){
+  const q=QUESTIONS.find(x=>x.id===id);if(!q)return;
+  document.querySelectorAll('[data-detail-answer]').forEach(el=>{
+    const i=Number(el.dataset.detailAnswer);
+    if(i===q.correct){el.classList.add('goodText');el.querySelector('.detail-correct-mark')?.classList.remove('hidden')}
+  });
+  document.getElementById('revealDetailBtn')?.classList.add('hidden');
+}
 function saveDetailNote(id){const t=document.getElementById('detailNote').value.trim();if(t)state.notes[id]=t;else delete state.notes[id];saveState();openQuestionDetail(id)}
 function startSingleQuestion(id){document.getElementById('mode').value='learn';startNew([QUESTIONS.find(q=>q.id===id)])}
 const ACHIEVEMENTS=[

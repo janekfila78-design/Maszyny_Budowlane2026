@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.6.0';
+const UDT_VERSION='7.6.1';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -56,16 +56,16 @@ function applyAppUpdate(){if(newWorkerWaiting)newWorkerWaiting.postMessage('SKIP
 // --- Better stats ---
 function sessionLabel(h){return h.mode==='simulator'?'symulator':h.mode==='exam'?'egzamin':'nauka'}
 function enhancedStatsHTML(){
- const vals=Object.values(state.stats),attempts=vals.reduce((a,x)=>a+x.attempts,0),corrects=vals.reduce((a,x)=>a+x.correct,0),seen=vals.filter(x=>x.attempts>0).length;
- const hard=QUESTIONS.filter(q=>(state.stats[q.id]?.attempts||0)>0).sort((a,b)=>smartWeight(b)-smartWeight(a)).slice(0,10);
+ const vals=QUESTIONS.map(q=>state.stats[q.id]).filter(Boolean),attempts=vals.reduce((a,x)=>a+(Number(x.attempts)||0),0),corrects=vals.reduce((a,x)=>a+(Number(x.correct)||0),0),seen=vals.filter(x=>(Number(x.attempts)||0)>0).length;
+ const hard=(typeof hardestQuestions761==='function'?hardestQuestions761(10):[]);
  const fav=state.favorites.length, notes=Object.keys(state.notes||{}).length,due=srsDueQuestions().length,mastered=QUESTIONS.filter(q=>masteryFor(q)===1).length,weak=weaknessQuestions().length;
  const exams=state.history.filter(h=>h.mode==='simulator'||h.mode==='exam'),passed=exams.filter(h=>h.pass!==undefined?h.pass:h.pct>=75).length,best=exams.length?Math.max(...exams.map(h=>h.pct)):0;
  let html=`<div class="pro-stats-head"><div><span class="small">✅ Opanowane</span><b>${mastered}/${QUESTIONS.length}</b><span class="small">pełny poziom opanowania</span></div><div><span class="small">🎯 Symulatory zdane</span><b>${passed}/${exams.length}</b><span class="small">najlepszy wynik ${best}%</span></div></div>`;
  html+=`<div class="row"><div class="stat"><span class="small">Łączne odpowiedzi</span><b>${attempts}</b></div><div class="stat"><span class="small">Skuteczność</span><b>${attempts?Math.round(corrects/attempts*100):0}%</b></div><div class="stat"><span class="small">Przerobione</span><b>${seen}/${QUESTIONS.length}</b></div><div class="stat"><span class="small">Słabości</span><b>${weak}</b></div><div class="stat"><span class="small">⭐ Ulubione</span><b>${fav}</b></div><div class="stat"><span class="small">📝 Notatki</span><b>${notes}</b></div></div>`;
  html+=`<div class="readiness-note recommend"><b>🏆 Status modułu</b><span class="small">Opanowanie ${masteryPercent()}% • ${masteryPercent()>=90?'moduł ukończony — puchar odblokowany':'puchar odblokuje się przy 90% opanowania'}</span></div>`;
  html+=`<div class="charts-grid"><div class="chart-card"><h2>📈 Ostatnie wyniki</h2><canvas id="resultsChart" width="800" height="300"></canvas></div><div class="chart-card"><h2>📅 Aktywność 14 dni</h2><canvas id="activityChart" width="800" height="300"></canvas></div></div>`;
- html+=`<h2>Najtrudniejsze pytania</h2>`+(hard.length?hard.map(q=>{const x=state.stats[q.id];return `<div class="history-item" onclick="openQuestionDetail(${q.id})" style="cursor:pointer"><span>Pytanie ${q.id}</span><b>${Math.round(x.correct/x.attempts*100)}% (${x.attempts} prób)</b></div>`}).join(''):'<p class="small">Brak danych.</p>');
- html+=`<h2>Historia testów</h2>`+(state.history.length?state.history.map(h=>`<div class="history-item"><span>${new Date(h.date).toLocaleString('pl-PL')} • ${sessionLabel(h)} • ${h.count} pytań</span><b>${h.pct}%</b></div>`).join(''):'<p class="small">Brak ukończonych testów.</p>');
+ html+=`<h2>Najtrudniejsze pytania</h2>`+(hard.length?hard.map(q=>{const x=state.stats[q.id];return `<div class="history-item" onclick="openQuestionDetail(${q.id})" style="cursor:pointer"><span>Pytanie ${q.id}</span><b>${Math.round(x.correct/x.attempts*100)}% (${x.attempts} ${attemptsWord761(x.attempts)})</b></div>`}).join(''):'<p class="small">Brak danych.</p>');
+ html+=`<h2>Historia testów</h2>`+(state.history.length?state.history.map(h=>`<div class="history-item"><span>${new Date(h.date).toLocaleString('pl-PL')} • ${sessionLabel(h)} • ${h.count} ${questionsWord761(h.count)}</span><b>${h.pct}%</b></div>`).join(''):'<p class="small">Brak ukończonych testów.</p>');
  return html;
 }
 function drawLineChart(canvas,values,labels){
@@ -81,7 +81,7 @@ const originalUpdateMachineUI=window.updateMachineUI;
 window.updateMachineUI=function(){originalUpdateMachineUI();const bh=document.querySelector('#browser h1');if(bh)bh.textContent=`Baza ${QUESTIONS.length} pytań`;__searchCacheMachine=null;}
 
 const originalShowStats=window.showStats;
-window.showStats=function(){hideMainPanels();document.getElementById('stats').classList.remove('hidden');document.getElementById('statsBody').innerHTML=enhancedStatsHTML();requestAnimationFrame(()=>{const hist=[...state.history].reverse().slice(-12);drawLineChart(document.getElementById('resultsChart'),hist.map(h=>h.pct),hist.map(h=>h.date));const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(calendarDayKey(d))}const counts=days.map(d=>state.studyDays.filter(x=>x===d).length);drawBars(document.getElementById('activityChart'),counts,days.map(d=>d.slice(5)))})}
+window.showStats=function(){hideMainPanels();document.getElementById('stats').classList.remove('hidden');updateBottomNav761();document.getElementById('statsBody').innerHTML=enhancedStatsHTML();requestAnimationFrame(()=>{const hist=[...state.history].reverse().slice(-12);drawLineChart(document.getElementById('resultsChart'),hist.map(h=>h.pct),hist.map(h=>h.date));const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(calendarDayKey(d))}const counts=days.map(d=>state.studyDays.filter(x=>x===d).length);drawBars(document.getElementById('activityChart'),counts,days.map(d=>d.slice(5)))})}
 
 // --- Asystent Nauki 5.2: wyjaśnienia błędów, wskazówki i pułapki ---
 function answerText(q,index){return clean(q?.a?.[index] ?? '')}
@@ -171,17 +171,24 @@ function explanationHTML(q,selectedIndex=null,expanded=false){
 }
 function showExplanation(id,selectedIndex=null,expanded=false){
   const q=QUESTIONS.find(x=>x.id===id);if(!q)return;
-  const target=document.getElementById('explainBox')||document.getElementById('feedback');if(!target)return;
+  // 7.6.1: #explainBox z podglądu pytania zostaje w ukrytym panelu Bazy.
+  // W sesji wyjaśnienie musi trafić do #feedback, inaczej klik „Dlaczego
+  // inne są złe?” wyglądał na brak reakcji.
+  const quizVisible=!document.getElementById('quiz')?.classList.contains('hidden');
+  const detailVisible=!document.getElementById('questionDetail')?.classList.contains('hidden');
+  const target=quizVisible?document.getElementById('feedback'):(detailVisible?document.getElementById('explainBox'):document.getElementById('feedback')||document.getElementById('explainBox'));
+  if(!target)return;
   target.className='feedback explain-box learning-assistant';
   target.style.display='block';
   target.innerHTML=explanationHTML(q,selectedIndex,expanded);
+  if(expanded)target.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 const originalOpenQuestionDetail=window.openQuestionDetail;
 window.openQuestionDetail=function(id){
   originalOpenQuestionDetail(id);
   const q=QUESTIONS.find(x=>x.id===id),panel=document.getElementById('questionDetail');if(!panel||!q)return;
   const isFav=state.favorites.includes(id);
-  panel.insertAdjacentHTML('beforeend',`<div id="explainBox" class="feedback explain-box learning-assistant" style="display:none"></div><div class="row" style="margin-top:10px"><button class="secondary" onclick="toggleDetailFavorite(${id})">${isFav?'★ Usuń z ulubionych':'☆ Dodaj do ulubionych'}</button><button class="secondary" onclick="showExplanation(${id})">🧠 Asystent Nauki</button></div>`);
+  panel.insertAdjacentHTML('beforeend',`<div id="explainBox" class="feedback explain-box learning-assistant" style="display:none"></div><div class="row" style="margin-top:10px"><button class="secondary" onclick="toggleDetailFavorite(${id})">${isFav?'★ Usuń z ulubionych':'☆ Dodaj do ulubionych'}</button><button class="secondary" onclick="showExplanation(${id})">🧠 Asystent Nauki (pokazuje poprawną odpowiedź)</button></div>`);
 }
 function toggleDetailFavorite(id){const i=state.favorites.indexOf(id);if(i>=0)state.favorites.splice(i,1);else state.favorites.push(id);saveState();openQuestionDetail(id)}
 
@@ -243,41 +250,71 @@ function mentorCategory(text=''){
   ];
   return (rules.find(([,r])=>r.test(t))||['Pozostałe'])[0];
 }
+// === 7.6.1: mała pula działu nie wygrywa rankingu słabości ===
+// Klasyfikacja mentorCategory jest wspólna dla modułów, więc w module, w którym
+// dany temat prawie nie występuje (np. „Hydraulika i smarowanie” u żurawi
+// wieżowych: 1 pytanie z 949, bo żurawie są głównie elektryczne), skuteczność
+// z 1 pytania nie jest rzetelną miarą słabości. Działy z pulą <5 pytań w danym
+// module są pomijane przy wyborze najsłabszego działu (Mentor, gotowość/Start,
+// plan dnia, panel Działów, plan do egzaminu), ale nadal istnieją w panelu
+// Działów z oznaczeniem „mała pula” i działającą sesją ograniczoną do puli.
+// Gdy żaden dział z sensowną pulą nie ma min. 2 prób, obowiązuje dotychczasowe
+// zachowanie awaryjne (wybór spośród wszystkich działów z min. 2 próbami).
+const UDT_MIN_DEPARTMENT_POOL=5;
+function departmentPoolSize761(x){return Number(x?.total??x?.questions)||0}
+function isSmallDepartment761(x){const n=departmentPoolSize761(x);return n>0&&n<UDT_MIN_DEPARTMENT_POOL}
+function weakestCats761(cats){
+  // Dział ze 100% skuteczności i bez błędów nie jest najsłabszy.
+  const eligible=(cats||[]).filter(x=>x.attempts>=2&&(Number(x.wrong)||0)>0&&Number(x.pct)<100);
+  const sensible=eligible.filter(x=>!isSmallDepartment761(x));
+  return sensible.length?sensible:eligible;
+}
 function mentorStoredState(machineId){
   const m=MACHINE_META[machineId];if(!m)return defaultState();
   try{return migrateLegacySRS({...defaultState(),...JSON.parse(localStorage.getItem(m.key)||'{}')})}catch{return defaultState()}
 }
 function mentorTheorySummary(machineId=activeMachine){
   const m=MACHINE_META[machineId]||MACHINE_META[activeMachine];
-  const st=mentorStoredState(machineId);const categories={};let totalAttempts=0,totalCorrect=0,totalSeen=0;
+  const st=machineId===activeMachine?state:mentorStoredState(machineId);const categories={},poolTotals={};let totalAttempts=0,totalCorrect=0,totalSeen=0;
   m.questions.forEach(q=>{
+    const cat=mentorCategory(q.q);poolTotals[cat]=(poolTotals[cat]||0)+1;
     const qs=st.stats?.[q.id];if(!qs?.attempts)return;
     totalSeen++;totalAttempts+=Number(qs.attempts)||0;totalCorrect+=Number(qs.correct)||0;
-    const cat=mentorCategory(q.q);const c=categories[cat]||(categories[cat]={attempts:0,correct:0,wrong:0,questions:0});
+    const c=categories[cat]||(categories[cat]={attempts:0,correct:0,wrong:0,questions:0});
     c.attempts+=Number(qs.attempts)||0;c.correct+=Number(qs.correct)||0;c.wrong+=Number(qs.wrong)||0;c.questions++;
   });
-  const cats=Object.entries(categories).map(([name,x])=>({name,...x,pct:x.attempts?Math.round(x.correct/x.attempts*100):0})).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong);
+  // total = cała pula działu w module (nie tylko przerobione pytania: questions),
+  // smallPool = pula <5 pytań (7.6.1: taki dział nie jest „najsłabszy”).
+  const cats=Object.entries(categories).map(([name,x])=>{const total=poolTotals[name]||0;return {name,...x,total,smallPool:total>0&&total<UDT_MIN_DEPARTMENT_POOL,pct:x.attempts?Math.round(x.correct/x.attempts*100):0}}).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong);
   const module={id:machineId,name:m.name,attempts:totalAttempts,correct:totalCorrect,seen:totalSeen,total:m.questions.length,pct:totalAttempts?Math.round(totalCorrect/totalAttempts*100):0};
   return {machineId,module,modules:[module],cats,totalAttempts,totalCorrect,totalSeen,totalQuestions:m.questions.length,pct:module.pct};
 }
 function mentorAcademySummary(machineId=activeMachine){
-  if(!['excavators','backhoes'].includes(machineId))return {oralAttempts:0,oralWrong:0,oralKnown:0,techKnown:0,techRepeat:0,gamesPlayed:0,gamesPct:0,examCount:0,examPct:0};
+  if(!['excavators','backhoes','cranes'].includes(machineId))return {oralAttempts:0,oralWrong:0,oralKnown:0,techKnown:0,techRepeat:0,gamesPlayed:0,gamesPct:0,examCount:0,examPct:0,otcKnown:0,simPassed:0};
   const st=mentorStoredState(machineId);let oralAttempts=0,oralWrong=0,oralKnown=0;
   (ORAL_TASKS[machineId]||[]).forEach(t=>{const x=st.stats?.[t.id];oralAttempts+=Number(x?.attempts)||0;oralWrong+=Number(x?.wrong)||0;if(x?.oralMastery==='known')oralKnown++});
   const data=(typeof loadAcademyDataForMachine==='function'?loadAcademyDataForMachine(machineId):academyData)||{};
   const tech=Object.values(data.tech||{}),techKnown=tech.filter(x=>x.status==='known').length,techRepeat=tech.filter(x=>x.status==='repeat').length;
   const games=data.games||{played:0,correct:0};const exams=data.history||[];
-  return {oralAttempts,oralWrong,oralKnown,techKnown,techRepeat,gamesPlayed:Number(games.played)||0,gamesPct:games.played?Math.round(games.correct/games.played*100):0,examCount:exams.length,examPct:exams.length?Math.round(exams.reduce((a,x)=>a+(Number(x.score)||0),0)/exams.length):0};
+  const sims=(st.history||[]).filter(h=>h.mode==='simulator');
+  const otcKnown=machineId==='cranes'?Object.entries(st.stats||{}).filter(([k,x])=>k.startsWith('otc:cranes:')&&x.otcMastery==='known').length:0;
+  return {oralAttempts,oralWrong,oralKnown,techKnown,techRepeat,gamesPlayed:Number(games.played)||0,gamesPct:games.played?Math.round(games.correct/games.played*100):0,examCount:exams.length,examPct:exams.length?Math.round(exams.reduce((a,x)=>a+(Number(x.score)||0),0)/exams.length):0,otcKnown,simPassed:sims.filter(h=>h.pass).length};
 }
 function mentorReadiness(theory,academy){
+  // 7.6.1: wygładzona gotowość. Skuteczność z małej próby jest ściągana
+  // ku 50% (prior 20 odpowiedzi), więc 2 odpowiedzi nie robią skoku
+  // 0% -> 35%, a jeden błąd nie ucina kilkunastu punktów.
+  const attempts=Number(theory.totalAttempts)||0,correct=Number(theory.totalCorrect)||0;
   const theoryCoverage=theory.totalQuestions?theory.totalSeen/theory.totalQuestions*100:0;
-  const theoryQuality=theory.pct;
-  const practicalSignals=Math.min(100,academy.oralAttempts*2+academy.techKnown*8+academy.gamesPlayed*.7+academy.examCount*10);
-  return Math.max(0,Math.min(100,Math.round(theoryCoverage*.35+theoryQuality*.35+practicalSignals*.30)));
+  const theoryQuality=attempts?(correct+10)/(attempts+20)*100:0;
+  const coverageFactor=Math.min(1,theory.totalSeen/60);
+  const practicalSignals=Math.min(100,(academy.oralAttempts||0)*2+(academy.techKnown||0)*8+(academy.gamesPlayed||0)*.7+(academy.examCount||0)*10+(academy.otcKnown||0)*3+(academy.simPassed||0)*8);
+  const raw=theoryCoverage*.35+theoryQuality*.35*coverageFactor+practicalSignals*.30;
+  return Math.max(0,Math.min(100,Math.round(raw)));
 }
 function mentorPlan(theory,academy){
-  const plan=[];const weakest=theory.cats.filter(x=>x.attempts>=2).slice(0,3);
-  weakest.forEach((x,i)=>plan.push({icon:'📖',title:`${i===0?'Priorytet: ':''}${x.name}`,detail:`Skuteczność ${x.pct}% • ${x.wrong} błędów. Zrób 8–12 pytań z tego obszaru.`,action:`mentorStartTheory('${x.name.replace(/'/g,"\\'")}')`,label:'Rozpocznij teorię'}));
+  const plan=[];const weakest=weakestCats761(theory.cats).slice(0,3);
+  weakest.forEach((x,i)=>plan.push({icon:'📖',title:`${i===0?'Priorytet: ':''}${x.name}`,detail:`Skuteczność ${x.pct}% • ${x.wrong} ${errorsWord761(x.wrong)}. Zrób 8–12 pytań z tego obszaru.`,action:`mentorStartTheory('${x.name.replace(/'/g,"\\'")}')`,label:'Rozpocznij teorię'}));
   if(academy.oralAttempts===0||academy.oralWrong>0)plan.push({icon:'🎙️',title:'Jedno zadanie obsługowe',detail:academy.oralWrong?`W odpowiedziach ustnych zapisano ${academy.oralWrong} błędów.`:'Zbuduj pierwsze dane z odpowiedzi ustnej.',action:'mentorStartOral()',label:'Trening ustny'});
   if(academy.techKnown===0||academy.techRepeat>0)plan.push({icon:'🚜',title:'Jedno zadanie technologiczne',detail:academy.techRepeat?`${academy.techRepeat} zadań oznaczono do powtórki.`:'Przejdź jeden pełny schemat technologiczny.',action:'mentorStartTechnology()',label:'Technologia'});
   if(academy.gamesPlayed<5||academy.gamesPct<75)plan.push({icon:'🎮',title:'5 rund proceduralnych',detail:`Skuteczność gier: ${academy.gamesPct}%.`,action:'mentorStartGames()',label:'Gry'});
@@ -293,12 +330,12 @@ function ensureUnifiedMentorUI(){
 }
 function showUnifiedMentor(){
   ensureUnifiedMentorUI();hideMainPanels();document.getElementById('mentorPanel').classList.remove('hidden');
-  const theory=mentorTheorySummary(),academy=mentorAcademySummary(),ready=mentorReadiness(theory,academy),plan=mentorPlan(theory,academy),weak=theory.cats.filter(x=>x.attempts>=2).slice(0,5);
+  const theory=mentorTheorySummary(),academy=mentorAcademySummary(),ready=mentorReadiness(theory,academy),plan=mentorPlan(theory,academy),weak=weakestCats761(theory.cats).slice(0,5);
   document.getElementById('mentorBody').innerHTML=`
   <div class="mentor-readiness"><div><span>GOTOWOŚĆ DO EGZAMINU</span><b>${ready}%</b><p>${ready>=85?'Bardzo dobra baza. Teraz utrwal słabe punkty i praktykę.':ready>=60?'Jesteś w połowie drogi — największy wzrost da trening ukierunkowany.':'Najpierw zbuduj regularność i przerób większą część materiału.'}</p></div><div class="readiness-ring" style="--p:${ready}">${ready}%</div></div>
   <div class="mentor-overview"><div><b>${theory.pct}%</b><span>teoria ABC</span></div><div><b>${theory.totalSeen}/${theory.totalQuestions}</b><span>pytań poznanych</span></div><div><b>${academy.oralKnown}</b><span>obsługa: umiem</span></div><div><b>${academy.techKnown}</b><span>technologia: umiem</span></div><div><b>${academy.gamesPct}%</b><span>gry</span></div><div><b>${academy.examPct}%</b><span>egzaminy 1:1</span></div></div>
   <div class="mentor-card"><h2>Dzisiejszy plan</h2>${plan.length?plan.map((x,i)=>`<div class="mentor-action"><span>${x.icon}</span><div><b>${i+1}. ${escapeHtml(x.title)}</b><small>${escapeHtml(x.detail)}</small></div><button onclick="${x.action}">${x.label}</button></div>`).join(''):'<p>Brak danych. Rozwiąż pierwszą sesję, aby Mentor przestał wróżyć z fusów.</p>'}</div>
-  <div class="mentor-card"><h2>Najsłabsze działy teorii</h2>${weak.length?weak.map(x=>`<div class="mentor-skill"><div><b>${escapeHtml(x.name)}</b><span>${x.questions} pytań • ${x.wrong} błędów</span></div><strong>${x.pct}%</strong><div class="mini-progress"><div style="width:${x.pct}%"></div></div></div>`).join(''):'<p class="small">Za mało odpowiedzi do analizy działów.</p>'}</div>
+  <div class="mentor-card"><h2>Najsłabsze działy teorii</h2>${weak.length?weak.map(x=>`<div class="mentor-skill"><div><b>${escapeHtml(x.name)}</b><span>${x.total||x.questions} pytań w dziale • ${x.wrong} ${errorsWord761(x.wrong)}</span></div><strong>${x.pct}%</strong><div class="mini-progress"><div style="width:${x.pct}%"></div></div></div>`).join(''):'<p class="small">Za mało odpowiedzi do analizy działów.</p>'}</div>
   <div class="mentor-card"><h2>Aktualny moduł</h2><div class="history-item"><span>${escapeHtml(theory.module.name)} • ${theory.module.seen}/${theory.module.total}</span><b>${theory.module.attempts?theory.module.pct+'%':'brak danych'}</b></div></div>`;
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -582,7 +619,7 @@ window.mentorStartTheory=function(category,count=8){
   document.getElementById('count').value=list.length;startNew(list);
 }
 function mentorPrimaryAction(theory,academy){
-  const weak=theory.cats.filter(x=>x.attempts>=2).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
+  const weak=weakestCats761(theory.cats).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
   if(weak)return {label:`Kontynuuj: ${weak.name}`,run:()=>mentorStartTheory(weak.name)};
   if(academy.oralAttempts===0||academy.oralWrong>0)return {label:'Kontynuuj: zadanie obsługowe',run:()=>mentorStartOral()};
   if(academy.techKnown===0||academy.techRepeat>0)return {label:'Kontynuuj: technologia',run:()=>mentorStartTechnology()};
@@ -615,8 +652,8 @@ window.mentorContinueLearning=function(){
   else mentorStartGames();
 }
 function mentorPlanDetailed(theory,academy){
-  const plan=[];const weakest=theory.cats.filter(x=>x.attempts>=2).slice(0,2);
-  weakest.forEach((x,i)=>plan.push({icon:'📖',title:`${i===0?'Najpierw: ':''}${x.name}`,detail:`${i===0?8:5} pytań • skuteczność ${x.pct}% • ${x.wrong} błędów`,action:`mentorStartTheory('${x.name.replace(/'/g,"\\'")}',${i===0?8:5})`,label:`${i===0?8:5} pytań`}));
+  const plan=[];const weakest=weakestCats761(theory.cats).slice(0,2);
+  weakest.forEach((x,i)=>plan.push({icon:'📖',title:`${i===0?'Najpierw: ':''}${x.name}`,detail:`${i===0?8:5} pytań • skuteczność ${x.pct}% • ${x.wrong} ${errorsWord761(x.wrong)}`,action:`mentorStartTheory('${x.name.replace(/'/g,"\\'")}',${i===0?8:5})`,label:`${i===0?8:5} pytań`}));
   plan.push({icon:'🎙️',title:'Część obsługowa',detail:'1 zadanie ustne z oceną brakujących elementów',action:'mentorStartOral()',label:'1 zadanie'});
   plan.push({icon:'🚜',title:'Technologia',detail:'1 pełna procedura technologiczna',action:'mentorStartTechnology()',label:'1 zadanie'});
   if(academy.gamesPlayed<10||academy.gamesPct<80)plan.push({icon:'🎮',title:'Utrwalenie kolejności',detail:'5 krótkich rund proceduralnych',action:'mentorStartGames()',label:'5 rund'});
@@ -640,14 +677,14 @@ const _updateDashboard611=window.updateDashboard;
 window.updateDashboard=function(){_updateDashboard611();updateMentorDashboard()}
 window.showUnifiedMentor=function(){
   ensureUnifiedMentorUI();hideMainPanels();document.getElementById('mentorPanel').classList.remove('hidden');
-  const theory=mentorTheorySummary(),academy=mentorAcademySummary(),ready=mentorReadiness(theory,academy),hist=mentorReadinessHistory(ready),tone=mentorReadinessTone(ready),plan=mentorPlanDetailed(theory,academy),weak=theory.cats.filter(x=>x.attempts>=2).slice(0,6);
+  const theory=mentorTheorySummary(),academy=mentorAcademySummary(),ready=mentorReadiness(theory,academy),hist=mentorReadinessHistory(ready),tone=mentorReadinessTone(ready),plan=mentorPlanDetailed(theory,academy),weak=weakestCats761(theory.cats).slice(0,6);
   const deltaText=hist.delta===null?'To pierwszy zapis — jutro zobaczysz porównanie.':`${hist.delta>=0?'⬆':'⬇'} ${Math.abs(hist.delta)} punktów względem poprzedniego dnia (${hist.previous}% → ${ready}%).`;
   document.getElementById('mentorBody').innerHTML=`
   <div class="mentor-readiness mentor-readiness-big ${tone.cls}"><div><span>GOTOWOŚĆ DO EGZAMINU</span><b>${tone.emoji} ${ready}%</b><h3>${tone.label}</h3><p>${deltaText}</p><button class="mentor-continue" onclick="mentorContinueLearning()">▶ Kontynuuj naukę</button></div><div class="readiness-ring" style="--p:${ready}">${ready}%</div></div>
   ${examDateCardHTML()}
   <div class="mentor-card mentor-today"><h2>📋 Dzisiaj zrób</h2>${plan.map((x,i)=>`<button class="mentor-plan-row" onclick="${x.action}"><span>${x.icon}</span><div><b>${i+1}. ${escapeHtml(x.title)}</b><small>${escapeHtml(x.detail)}</small></div><strong>${escapeHtml(x.label)} ›</strong></button>`).join('')}</div>
   <div class="mentor-overview"><div><b>${theory.pct}%</b><span>teoria ABC</span></div><div><b>${theory.totalSeen}/${theory.totalQuestions}</b><span>pytań poznanych</span></div><div><b>${academy.oralKnown}</b><span>obsługa: umiem</span></div><div><b>${academy.techKnown}</b><span>technologia: umiem</span></div><div><b>${academy.gamesPct}%</b><span>gry</span></div><div><b>${academy.examPct}%</b><span>egzaminy 1:1</span></div></div>
-  <div class="mentor-card"><h2>🎯 Kliknij słaby dział i ćwicz</h2>${weak.length?weak.map(x=>`<button class="mentor-skill mentor-skill-button" onclick="mentorStartTheory('${x.name.replace(/'/g,"\\'")}')"><div><b>${escapeHtml(x.name)}</b><span>${x.questions} pytań • ${x.wrong} błędów</span></div><strong>${x.pct}% ›</strong><div class="mini-progress"><div style="width:${x.pct}%"></div></div></button>`).join(''):'<p class="small">Za mało odpowiedzi do analizy działów.</p>'}</div>
+  <div class="mentor-card"><h2>🎯 Kliknij słaby dział i ćwicz</h2>${weak.length?weak.map(x=>`<button class="mentor-skill mentor-skill-button" onclick="mentorStartTheory('${x.name.replace(/'/g,"\\'")}')"><div><b>${escapeHtml(x.name)}</b><span>${x.total||x.questions} pytań w dziale • ${x.wrong} ${errorsWord761(x.wrong)}</span></div><strong>${x.pct}% ›</strong><div class="mini-progress"><div style="width:${x.pct}%"></div></div></button>`).join(''):'<p class="small">Za mało odpowiedzi do analizy działów.</p>'}</div>
   <div class="mentor-card"><h2>Historia gotowości</h2>${hist.history.slice(-7).map(x=>`<div class="history-item"><span>${new Date(x.day+'T12:00:00').toLocaleDateString('pl-PL',{weekday:'short',day:'2-digit',month:'2-digit'})}</span><b>${x.value}%</b></div>`).join('')}</div>`;
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -720,7 +757,8 @@ function examDateCardHTML(compact=false){
 }
 function saveExamDateSetting(){
   const input=document.getElementById('examDateInput');if(!input)return;
-  setExamDate(input.value,activeMachine);if(typeof toastA==='function')toastA(input.value?'Termin egzaminu zapisany':'Termin egzaminu usunięty');
+  if(!input.value){if(typeof toastA==='function')toastA('Wybierz datę egzaminu, potem zapisz termin.');input.focus();return}
+  setExamDate(input.value,activeMachine);if(typeof toastA==='function')toastA('Termin egzaminu zapisany');
   showSettings();
 }
 function clearExamDateSetting(){const input=document.getElementById('examDateInput');if(input)input.value='';setExamDate('',activeMachine);showSettings()}
@@ -735,7 +773,7 @@ function homePlanState(machineId=activeMachine){
   const day=homeDayKey();if(x.day!==day)x=newHomePlan(day);return x;
 }
 function chooseHomeTheoryCategory(theory){
-  const weak=theory.cats.filter(x=>x.attempts>=2).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
+  const weak=weakestCats761(theory.cats).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
   return weak?.name||null;
 }
 function ensureHomePlan(theory,machineId=activeMachine){
@@ -744,6 +782,15 @@ function ensureHomePlan(theory,machineId=activeMachine){
   if(!x.theory&&x.theoryCategory===null){
     x.theoryCategory=chooseHomeTheoryCategory(theory);
     localStorage.setItem(homePlanKey(machineId),JSON.stringify(x));
+  }else if(!x.theory&&x.theoryCategory){
+    // 7.6.1: plan dnia nie trzyma się działu, który przestał być najsłabszy
+    // (np. 100% skuteczności, brak błędów albo mała pula). Po błędnej
+    // odpowiedzi Mentor od razu wskazuje aktualny najsłabszy dział.
+    const chosen=chooseHomeTheoryCategory(theory);
+    if(chosen!==x.theoryCategory){
+      x.theoryCategory=chosen;
+      localStorage.setItem(homePlanKey(machineId),JSON.stringify(x));
+    }
   }
   return x;
 }
@@ -769,7 +816,13 @@ function latestUnlockedAchievement(){
   return all[all.length-1]||null;
 }
 function showSessionSetup(){
-  hideMainPanels();document.getElementById('setup').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'});
+  hideMainPanels();document.getElementById('setup').classList.remove('hidden');updateBottomNav761();scrollTop761();
+  const modeEl=document.getElementById('mode'),countEl=document.getElementById('count');
+  const syncExamCount=()=>{
+    if(modeEl.value==='exam'){countEl.value=EXAM_SIM_PARAMS.questions;countEl.disabled=true}
+    else countEl.disabled=false;
+  };
+  modeEl.onchange=syncExamCount;syncExamCount();
 }
 function renderHomeDashboard(){
   const dash=document.getElementById('dashboard');if(!dash||dash.classList.contains('hidden'))return;
@@ -778,20 +831,20 @@ function renderHomeDashboard(){
   const readiness=document.getElementById('homeReadiness');readiness?.classList.remove('ready-good','ready-mid','ready-low');readiness?.classList.add(tone.cls);
   const val=document.getElementById('homeReadyValue');if(val)val.textContent=`${tone.emoji} ${ready}%`;
   const ring=document.getElementById('homeReadyRing');if(ring){ring.style.setProperty('--p',ready);ring.textContent=`${ready}%`}
-  const weakest=theory.cats.filter(x=>x.attempts>=2).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
+  const weakest=weakestCats761(theory.cats).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong)[0];
   const text=document.getElementById('homeReadyText');if(text)text.textContent=weakest?`Najbardziej obniża wynik: ${weakest.name} (${weakest.pct}%). Kliknij, aby zobaczyć rozbicie.`:'Rozwiąż kilka pytań, aby Mentor mógł rzetelnie rozbić wynik.';
   const list=document.getElementById('homePlanList');if(list)list.innerHTML=items.map(x=>`<button class="home-plan-item ${x.done?'done':''}" onclick="${x.run}"><span>${x.done?'✅':x.icon}</span><b>${escapeHtml(x.title)}</b><small>${x.done?'ukończone':'rozpocznij ›'}</small></button>`).join('');
   const label=document.getElementById('homePlanLabel');if(label)label.textContent=`${done}/${items.length} ukończone`;
   const bar=document.getElementById('homePlanBar');if(bar)bar.style.width=`${Math.round(done/items.length*100)}%`;
   const cont=document.getElementById('homeContinueBtn');if(cont)cont.textContent=done===0?'▶ Rozpocznij plan dnia':done===items.length?'🎉 Powtórz trudne pytania':done===items.length-1?'🏁 Dokończ plan dnia':'▶ Kontynuuj trening';
   let examCard=document.getElementById('homeExamDateCard');if(!examCard&&cont){cont.insertAdjacentHTML('afterend','<div id="homeExamDateCard"></div>');examCard=document.getElementById('homeExamDateCard')}if(examCard)examCard.innerHTML=examDateCardHTML(true);
-  document.getElementById('homeStreak').textContent=`${studyStreak()} dni`;
-  document.getElementById('homeBestStreak').textContent=`Rekord: ${bestStudyStreak()} dni`;
+  document.getElementById('homeStreak').textContent=`${studyStreak()} ${daysWord761(studyStreak())}`;
+  document.getElementById('homeBestStreak').textContent=`Rekord: ${bestStudyStreak()} ${daysWord761(bestStudyStreak())}`;
   const delta=hist.delta;document.getElementById('homeProgressDelta').textContent=delta==null?'—':`${delta>=0?'⬆':'⬇'} ${Math.abs(delta)} pkt`;
   document.getElementById('homeProgressText').textContent=delta==null?'Pierwszy pomiar gotowości':`${hist.previous}% → ${ready}% względem poprzedniego dnia`;
   const ach=latestUnlockedAchievement();document.getElementById('homeAchievement').textContent=ach?`${ach.e} ${ach.n}`:'Jeszcze czeka';document.getElementById('homeAchievementText').textContent=ach?ach.d:'Pierwsze odblokujesz już po jednej odpowiedzi.';
   document.getElementById('homeMentorTitle').textContent=weakest?`Dzisiaj: ${weakest.name}`:'Zbuduj pierwsze dane';
-  document.getElementById('homeMentorText').textContent=weakest?`Masz tu ${weakest.pct}% skuteczności i ${weakest.wrong} błędów. Zacznij plan od teorii, potem zrób obsługę i technologię.`:'Zrób krótką sesję ABC. Potem Mentor przestanie zgadywać i poda konkretny priorytet.';
+  document.getElementById('homeMentorText').textContent=weakest?`Masz tu ${weakest.pct}% skuteczności i ${weakest.wrong} ${errorsWord761(weakest.wrong)}. Zacznij plan od teorii, potem zrób obsługę i technologię.`:'Zrób krótką sesję ABC. Potem Mentor przestanie zgadywać i poda konkretny priorytet.';
 }
 const _backToMenu620=window.backToMenu;
 window.backToMenu=function(){_backToMenu620();document.getElementById('setup')?.classList.add('hidden');document.getElementById('dashboard')?.classList.remove('hidden');renderHomeDashboard()};
@@ -1513,7 +1566,7 @@ function showWeakMap(){
       <button class="weakmap-row" onclick="openQuestionDetail(${x.q.id})">
         <span class="weakmap-rank">${i+1}</span>
         <span class="weakmap-text"><b>Pytanie ${x.q.id}</b><small>${escapeHtml(clean(x.q.q))}</small></span>
-        <span class="weakmap-meta"><b>${x.wrong}× błąd</b><small>${x.pct}% skuteczności • ${x.attempts} prób • słabość ${x.weakStreak}/${WEAK_TARGET}</small></span>
+        <span class="weakmap-meta"><b>${x.wrong}× błąd</b><small>${x.pct}% skuteczności • ${x.attempts} ${attemptsWord761(x.attempts)} • słabość ${x.weakStreak}/${WEAK_TARGET}</small></span>
       </button>`).join('')}
     </div>`
     :`<p class="small" style="margin-top:12px">🌱 Jeszcze nie ma tu danych — żadne pytanie w tym module nie zostało pomylone. Zrób jedną sesję nauki, a mapa sama wskaże, co warto powtórzyć.</p>
@@ -1622,7 +1675,7 @@ function appendSessionKindSummary740(kind){
   if(kind==='daily'){
     const d=dailyMaintenanceStats();
     el.innerHTML=`<b>🔍 Obsługa codzienna: ${correct}/${answeredCount} (${pct}%)</b>
-      <p class="small">Cała pula to ${d.total} pytań, przerobione ${d.seen}, do poprawy ${d.weak}. Krótkie sesje codziennie robią tu większą robotę niż jedna długa.</p>
+      <p class="small">Cała pula to ${d.total} ${questionsWord761(d.total)}, przerobione ${d.seen}, do poprawy ${d.weak}. Krótkie sesje codziennie robią tu większą robotę niż jedna długa.</p>
       <div class="row"><button onclick="startDailyMaintenance(20)">▶ Jeszcze 20 z obsługi</button>
       <button class="secondary" onclick="showWeakMap()">🗺️ Mapa słabych punktów</button></div>`;
   }else{
@@ -1688,10 +1741,12 @@ function departmentStats760(list,stats){
     d.seen++;d.attempts+=Number(x.attempts)||0;d.correct+=Number(x.correct)||0;d.wrong+=Number(x.wrong)||0;
   });
   const out=DEPARTMENTS760.map(([name])=>map[name]);
-  out.forEach(d=>{d.pct=d.attempts?Math.round(d.correct/d.attempts*100):null});
+  out.forEach(d=>{d.pct=d.attempts?Math.round(d.correct/d.attempts*100):null;d.smallPool=isSmallDepartment761(d)});
   // Najsłabszy dział: ta sama konwencja co Mentor (min. 2 próby,
-  // najniższa skuteczność, przy remisie więcej błędów).
-  const weak=out.filter(d=>d.attempts>=2).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong||b.attempts-a.attempts)[0];
+  // najniższa skuteczność, przy remisie więcej błędów), a od 7.6.1 działy
+  // o małej puli (<5 pytań w module) są pomijane, o ile istnieje dział
+  // z sensowną pulą (weakestCats761 ma fallback na dotychczasowe zachowanie).
+  const weak=weakestCats761(out).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong||b.attempts-a.attempts)[0];
   if(weak)weak.weakest=true;
   return out;
 }
@@ -1727,7 +1782,7 @@ function examPlanMetrics760(){
   });
   const depts=departmentStats760();
   const weakest=depts.find(d=>d.weakest)||null;
-  const todayQuestions=state.history.filter(h=>calendarDayKey(new Date(h.date))===calendarDayKey()).reduce((s,h)=>s+(Number(h.count)||0),0);
+  const todayQuestions=(typeof answersToday761==='function'?answersToday761():0);
   let otc=null;
   if(activeMachine==='cranes'&&typeof OTC_CARDS!=='undefined'){
     const s=otcStatsSummary();
@@ -1821,18 +1876,18 @@ function showDepartments(){
   const weakestIdx=weakest?DEPARTMENTS760.findIndex(([n])=>n===weakest.name):-1;
   panel.innerHTML=`
     <div class="toolbar"><div><h1>📚 Tryby działowe</h1>
-    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — każdy dział ma własną sesję 10/20/30 pytań. Klasyfikacja ta sama co w Mentorze, więc skuteczność zgadza się z gotowością do egzaminu. Najpierw zaległe, mylone i nowe.</div></div>
+    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — każdy dział ma własną sesję 10/20/30 pytań. Klasyfikacja ta sama co w Mentorze, więc skuteczność zgadza się z gotowością do egzaminu. Najpierw zaległe, mylone i nowe. Działy oznaczone „mała pula” (mniej niż 5 pytań w tym module) nie są wskazywane jako najsłabsze — statystyka z kilku pytań nie jest rzetelna — ale ich sesja nadal działa.</div></div>
     <button class="secondary" onclick="backToMenu()">Zamknij</button></div>
     ${weakest?`<div class="dept-weakest-banner">
       <div><span>🎯 NAJSŁABSZY DZIAŁ</span><b>${weakest.icon} ${escapeHtml(weakest.name)} — ${weakest.pct}%</b>
-      <small>${weakest.total} pytań • przerobione ${weakest.seen} • ${weakest.wrong} błędów w ${weakest.attempts} próbach. Zacznij od niego, reszta działów jest niżej.</small></div>
+      <small>${weakest.total} ${questionsWord761(weakest.total)} • przerobione ${weakest.seen} • ${weakest.wrong} ${errorsWord761(weakest.wrong)} w ${weakest.attempts} ${attemptsWord761(weakest.attempts)}. Zacznij od niego, reszta działów jest niżej.</small></div>
       <div class="row">${deptButtons760(weakest,weakestIdx)}</div>
     </div>`:`<p class="small" style="margin-top:12px">🌱 Za mało odpowiedzi, żeby wskazać najsłabszy dział. Wybierz dowolny dział poniżej — po kilku sesjach aplikacja sama wskaże priorytet.</p>`}
     <div class="dept-list">${depts.map((d,idx)=>`
       <div class="dept-row ${d.weakest?'dept-weakest':''}">
         <div class="dept-main">
-          <b>${d.icon} ${escapeHtml(d.name)}${d.weakest?' <span class="dept-badge">najsłabszy</span>':''}</b>
-          <small>${d.total} pytań • przerobione ${d.seen}/${d.total} • skuteczność ${d.pct===null?'—':d.pct+'%'} • ${d.wrong} błędów</small>
+          <b>${d.icon} ${escapeHtml(d.name)}${d.weakest?' <span class="dept-badge">najsłabszy</span>':''}${d.smallPool?` <span class="dept-badge dept-badge-small">mała pula · ${d.total} ${d.total===1?'pytanie':'pytania'}</span>`:''}</b>
+          <small>${d.total} ${questionsWord761(d.total)} • przerobione ${d.seen}/${d.total} • skuteczność ${d.pct===null?'—':d.pct+'%'} • ${d.wrong} ${errorsWord761(d.wrong)}</small>
           <div class="mini-progress"><div style="width:${d.pct||0}%"></div></div>
         </div>
         <div class="row dept-actions">${deptButtons760(d,idx)}</div>
@@ -1901,8 +1956,12 @@ function showExamPlan(){
 }
 function saveExamPlanDate(){
   const input=document.getElementById('examPlanDateInput');if(!input)return;
+  if(!input.value){
+    if(typeof toastA==='function')toastA('Wybierz datę egzaminu, potem zapisz termin.');
+    input.focus();return;
+  }
   setExamDate(input.value,activeMachine);
-  if(typeof toastA==='function')toastA(input.value?'Termin egzaminu zapisany':'Termin egzaminu usunięty');
+  if(typeof toastA==='function')toastA('Termin egzaminu zapisany');
   showExamPlan();
 }
 function startExamPlanSession(){
@@ -1929,7 +1988,7 @@ function appendSessionKindSummary760(kind){
     const d=departmentStats760().find(x=>x.name===name);
     const idx=DEPARTMENTS760.findIndex(([n])=>n===name);
     el.innerHTML=`<b>📚 ${escapeHtml(name)}: ${correct}/${answeredCount} (${pct}%)</b>
-      <p class="small">${d?`Cały dział to ${d.total} pytań, przerobione ${d.seen}, skuteczność ${d.pct===null?'—':d.pct+'%'}, błędów ${d.wrong}.`:''} Krótkie sesje z jednego działu szybciej zamykają słabość niż losowy miks.</p>
+      <p class="small">${d?`Cały dział to ${d.total} ${questionsWord761(d.total)}, przerobione ${d.seen}, skuteczność ${d.pct===null?'—':d.pct+'%'}, błędów ${d.wrong}.`:''} Krótkie sesje z jednego działu szybciej zamykają słabość niż losowy miks.</p>
       <div class="row"><button onclick="startDepartment(${idx},20)">▶ Jeszcze 20 z tego działu</button>
       <button class="secondary" onclick="showDepartments()">📚 Wszystkie działy</button></div>`;
   }else{

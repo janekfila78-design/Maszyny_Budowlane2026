@@ -7,10 +7,17 @@ function ensureProState(){
   state.settings=state.settings||{autoExplain:false,compact:false};
 }
 function localDateKey(d=new Date()){const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10)}
-function recentAccuracy(){const vals=Object.values(state.stats||{}),a=vals.reduce((s,x)=>s+(x.attempts||0),0),c=vals.reduce((s,x)=>s+(x.correct||0),0);return a?Math.round(c/a*100):0}
+function recentAccuracy(){const vals=QUESTIONS.map(q=>state.stats?.[q.id]).filter(Boolean),a=vals.reduce((s,x)=>s+(x.attempts||0),0),c=vals.reduce((s,x)=>s+(x.correct||0),0);return a?Math.round(c/a*100):0}
 function readinessScore(){
   ensureProState();
-  const seen=Object.values(state.stats).filter(x=>x.attempts>0).length;
+  // 7.6.1: jeden wskaźnik gotowości w całej aplikacji (Start = Statystyki).
+  if(typeof mentorReadiness==='function'&&typeof mentorTheorySummary==='function'&&typeof mentorAcademySummary==='function'){
+    const value=mentorReadiness(mentorTheorySummary(),mentorAcademySummary());
+    const exams=state.history.filter(h=>h.mode==='simulator'||h.mode==='exam');
+    readinessScore.noExams=!exams.length;
+    return readinessScore.noExams?Math.min(value,60):value;
+  }
+  const seen=QUESTIONS.filter(q=>(Number(state.stats[q.id]?.attempts)||0)>0).length;
   const coverage=QUESTIONS.length?seen/QUESTIONS.length:0;
   const mastery=masteryPercent()/100;
   const accuracy=recentAccuracy()/100;
@@ -42,7 +49,7 @@ function estimatedDays(){const remaining=unseenQuestions().length;return remaini
 function weakQuestions(limit=3){return weaknessQuestions().slice(0,limit)}
 function strongQuestions(limit=3){return QUESTIONS.filter(q=>(state.stats[q.id]?.attempts||0)>=2).sort((a,b)=>{const A=state.stats[a.id],B=state.stats[b.id];return (B.correct/B.attempts)-(A.correct/A.attempts)}).slice(0,limit)}
 function coachText(){const due=dueQuestions().length,unseen=unseenQuestions().length,w=weakQuestions(3),backlog=srsDueQuestions().length;if(due)return `Na dziś masz ${due} powtórek SRS${backlog>due?` (zaległych razem: ${backlog})`:''}. Zacznij od nich — aplikacja dobrała termin na podstawie Twoich odpowiedzi.`;if(srsDoneToday()>0&&backlog>0)return `Dzienny limit powtórek wykonany (${srsDoneToday()}). Pozostałe ${backlog} poczekają do jutra. Możesz dorzucić nowe pytania.`;if(w.length)return `Najbardziej opłaca się teraz wrócić do pytań ${w.map(q=>q.id).join(', ')}. Potem dorzuć ${Math.min(15,unseen)} nowych.`;if(unseen)return `Dzisiaj przerób ${Math.min(state.dailyGoal||25,unseen)} nowych pytań. Po pierwszych błędach inteligentne powtórki same ustawią priorytety.`;return 'Cała baza była już przerobiona. Teraz utrzymuj wynik inteligentnymi powtórkami i symulatorem egzaminu.'}
-function heatmapHTML(){const study=new Set(state.studyDays||[]),hist=state.history||[];let cells='';for(let i=29;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=localDateKey(d);const sessions=hist.filter(h=>localDateKey(h.date)===k).length;const active=study.has(k);const lvl=Math.min(4,(active?1:0)+sessions);cells+=`<span class="heat h${lvl}" title="${k}: ${sessions} sesji"></span>`}return `<div class="heatmap">${cells}</div><div class="heat-legend small">30 dni temu <span></span> dzisiaj</div>`}
+function heatmapHTML(){const study=new Set(state.studyDays||[]),hist=state.history||[];let cells='';for(let i=29;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=localDateKey(d);const sessions=hist.filter(h=>localDateKey(h.date)===k).length;const active=study.has(k);const lvl=Math.min(4,(active?1:0)+sessions);cells+=`<span class="heat h${lvl}" title="${k}: ${active?'aktywność tak':'brak aktywności'} • zakończonych sesji: ${sessions}"></span>`}return `<div class="heatmap">${cells}</div><div class="heat-legend small">30 dni temu <span></span> dzisiaj</div>`}
 function averageAnswerTime(){ensureProState();const vals=Object.values(state.answerTimes);const c=vals.reduce((s,x)=>s+x.count,0),t=vals.reduce((s,x)=>s+x.total,0);return c?Math.round(t/c):0}
 
 function ensureUdt4UI(){
@@ -81,7 +88,8 @@ function ensureUdt4UI(){
   }
 
   if(!document.getElementById('bottomNav')){
-    document.body.insertAdjacentHTML('beforeend',`<nav id="bottomNav" class="bottom-nav"><button onclick="backToMenu()"><span>🏠</span>Start</button><button onclick="showQuestionBrowser()"><span>🔎</span>Baza</button><button class="nav-main" onclick="mentorContinueLearning()"><span>▶</span>Nauka</button><button onclick="showStats()"><span>📊</span>Postęp</button><button onclick="showSettings()"><span>⚙️</span>Więcej</button></nav>`);
+    document.body.insertAdjacentHTML('beforeend',`<nav id="bottomNav" class="bottom-nav"><button data-nav="start" onclick="backToMenu()"><span>🏠</span>Start</button><button data-nav="baza" onclick="showQuestionBrowser()"><span>🔎</span>Baza</button><button data-nav="nauka" class="nav-main" onclick="mentorContinueLearning()"><span>▶</span>Nauka</button><button data-nav="postep" onclick="showStats()"><span>📊</span>Postęp</button><button data-nav="wiecej" onclick="showSettings()"><span>⚙️</span>Więcej</button></nav>`);
+    if(typeof updateBottomNav761==='function')updateBottomNav761();
   }
 
   const footer=document.querySelector('.footer');
@@ -115,3 +123,17 @@ const __udt4Stats=window.showStats;
 window.showStats=function(){__udt4Stats();setTimeout(()=>{const b=document.getElementById('statsBody');if(!b||document.getElementById('proStatsHead'))return;const r=readinessScore();b.insertAdjacentHTML('afterbegin',`<div id="proStatsHead" class="pro-stats-head"><div><span class="small">🎯 Szansa zdania*</span><b>${r}%</b><span class="small">${readinessLabel(r)}</span></div><div><span class="small">🧠 SRS na dziś</span><b>${dueQuestions().length}</b><span class="small">zaległych razem: ${srsDueQuestions().length} • zrobione dziś: ${srsDoneToday()}</span></div><div><span class="small">⏱ Średnia odpowiedź</span><b>${averageAnswerTime()||'—'}${averageAnswerTime()?' s':''}</b><span class="small">w trybie nauki</span></div></div><div class="activity-card"><b>📅 Regularność — 30 dni</b>${heatmapHTML()}</div><p class="small readiness-note">* Wskaźnik treningowy wyliczany z pokrycia bazy, opanowania, skuteczności i ostatnich próbnych egzaminów. Nie jest gwarancją wyniku oficjalnego egzaminu. Dopóki nie zaliczysz żadnego symulatora, wskaźnik nie przekracza 60%.</p>`);},0)};
 
 window.addEventListener('DOMContentLoaded',()=>{ensureUdt4UI();ensureProState();refreshCoach();});
+
+// 7.6.1: dolna nawigacja zawsze pokazuje aktualny ekran, niezależnie od
+// tego, która warstwa aplikacji przełączyła widok.
+window.addEventListener('DOMContentLoaded',()=>{
+  if(typeof updateBottomNav761==='function')updateBottomNav761();
+  const app=document.querySelector('.app');
+  if(app&&window.MutationObserver){
+    let queued=false;
+    new MutationObserver(()=>{
+      if(queued)return;queued=true;
+      requestAnimationFrame(()=>{queued=false;if(typeof updateBottomNav761==='function')updateBottomNav761()});
+    }).observe(app,{attributes:true,attributeFilter:['class'],subtree:true});
+  }
+});
