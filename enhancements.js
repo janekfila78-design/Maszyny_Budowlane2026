@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.3.0';
+const UDT_VERSION='7.4.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -1285,3 +1285,378 @@ window.explanationHTML=function(q,selectedIndex=null,expanded=false){
     ${expanded?`<div class="assistant-section"><b>🔎 Odpowiedzi po kolei</b><ul class="answer-reasons">${alternatives}</ul></div>`:''}
     ${st}<div class="assistant-actions"><button class="secondary mini-btn" onclick="showExplanation(${q.id},${selectedIndex===null?'null':Number(selectedIndex)},${expanded?'false':'true'})">${expanded?'Zwiń':'🔎 Dlaczego inne są złe?'}</button><button class="secondary mini-btn" onclick="showUnifiedMentor()">🧠 Mentor</button></div>`;
 };
+
+// === 7.4.0: obsługa codzienna, hamulec frustracji, mapa słabych punktów ===
+// Trzy narzędzia pod powtórkę egzaminu na żuraw wieżowy:
+// 1) tryb „Obsługa codzienna” — sesje tylko z pytań o oględziny, czynności
+//    przed/w trakcie/po pracy, dziennik, usterki i obowiązki obsługującego,
+// 2) hamulec frustracji — po 3 błędach z rzędu propozycja przerwy z
+//    wyjaśnieniami ostatnich błędów (bez blokowania nauki na siłę),
+// 3) mapa słabych punktów — najczęściej mylone pytania ze state.stats.
+// Warstwa nie zmienia treści pytań, klucza, SRS, Mentora ani zapisanych
+// postępów; sesje idą przez istniejące startNew()/startWeakPool(), więc
+// odpowiedzi zapisują się dokładnie tak samo jak w zwykłej nauce.
+
+const SESSION740={kind:null,brakeStreak:0,brakeRecent:[],brakeTimer:null,brakeLeft:0};
+
+// --- 1) Obsługa codzienna: wybór pytań z istniejącej bazy ---
+// Punktacja treści pytania (i poprawnej odpowiedzi przy zgłoszeniach).
+// Próg >= 3 daje w bazie żurawi 82 pytania: oględziny, czynności przed i po
+// pracy, obowiązki obsługującego/operatora, dziennik konserwacji, usterki
+// i reakcje na nie, ocena stanu technicznego, kleszcze wiatrowe.
+// Czysty dozór (badania okresowe/odbiorcze/doraźne, formy dozoru) jest
+// odrzucany, bo to teoria przepisów, a nie codzienna obsługa.
+function dailyMaintenanceScore(q){
+  const stem=clean(q.q).toLowerCase();
+  const correct=clean((q.a&&q.a[q.correct])||q.correctText||'').toLowerCase();
+  const all=`${stem} ${correct}`;
+  let s=0;
+  const add=(n,rx,text)=>{if(rx.test(text||stem))s+=n};
+  add(5,/obsług[aię] codzienn|oględzin/);
+  add(4,/ocen[ayę] stanu technicznego/);
+  add(4,/przed (rozpoczęciem|przystąpieniem|uruchomieniem)|czynności przed|przed pracą/);
+  add(4,/po zakończeniu pracy|po zakończeniu zmiany|pozostawieni[ea] żurawia|opuszczając stanowisko/);
+  add(4,/odmówić pracy|odmowy pracy/);
+  add(3,/obowiązk|obowiązkiem|zobowiązan/);
+  add(3,/obsługując\w*[^.]{0,60}(powinien|powinna|musi|nie wolno|zobowiązan|przerywa|przerwać|podjąć pracę|sprawdza|kontroluje|wykonuje)/);
+  add(3,/operator (powinien|powinna|ma obowiązek|zobowiązan|musi)/);
+  add(2,/obsługując/);
+  add(3,/dziennik|wpis\w* do|książk[aię]/);
+  add(3,/usterk|niesprawn/);
+  add(2,/uszkodzen/);
+  add(2,/zgłos|zgłosi/,all);
+  add(2,/kontrol[aięę]|sprawdza|sprawdzić|sprawdzenie/);
+  add(2,/kleszcz/);
+  add(2,/przerw(ać|anie|ywa) prac|zaprzesta|wstrzyma\w* prac|nie (wolno|może|należy) (rozpocz|prac|eksploat|uruchom)/);
+  add(2,/w przypadku (stwierdzenia|dostrzeżenia|wykrycia|zauważenia|awarii|uszkodzenia)/);
+  add(2,/czynności zabronione/);
+  add(1,/przegląd|konserwacj/);
+  add(1,/w trakcie pracy|podczas pracy/);
+  if(/badani[ea] (okresow|odbiorcz|doraźn)|form[ayę] dozoru|dozór (pełny|ograniczony|uproszczony)/.test(stem))s-=6;
+  if(/zaświadczeni[ea] kwalifikacyjn|kandydat na obsługującego|uprawnieni[ae] do obsługi/.test(stem)&&!/oględzin|przed|obowiązk/.test(stem))s-=4;
+  if(/montaż|demontaż|klatkowan/.test(stem)&&!/przed|oględzin|usterk/.test(stem))s-=3;
+  return s;
+}
+function dailyMaintenanceQuestions(list){
+  return (list||QUESTIONS).filter(q=>dailyMaintenanceScore(q)>=3);
+}
+// Wybór sesji: najpierw pytania zaległe/słabe/nowe (smartWeight SRS),
+// kolejność w sesji mieszana, żeby nie zaczynać od najtrudniejszego.
+function dailyMaintenancePool(count){
+  const all=dailyMaintenanceQuestions();
+  const n=Math.max(1,Math.min(Number(count)||20,all.length));
+  const selected=[...all].sort((a,b)=>smartWeight(b)-smartWeight(a)).slice(0,n);
+  return shuffle(selected);
+}
+function dailyMaintenanceStats(){
+  const pool=dailyMaintenanceQuestions();
+  let seen=0,attempts=0,correct=0,weak=0;
+  pool.forEach(q=>{
+    const x=state.stats[q.id];if(!x||!x.attempts)return;
+    seen++;attempts+=Number(x.attempts)||0;correct+=Number(x.correct)||0;
+    if((Number(x.wrong)||0)>0&&weakProgress(x)<WEAK_TARGET)weak++;
+  });
+  return {total:pool.length,seen,attempts,correct,pct:attempts?Math.round(correct/attempts*100):0,weak};
+}
+
+// --- 3) Mapa słabych punktów: ranking ze state.stats ---
+function weakMapRanking(list,stats,limit){
+  const qs=list||QUESTIONS,st=stats||state.stats||{};
+  return qs.map(q=>{
+    const x=st[q.id];if(!x)return null;
+    const attempts=Number(x.attempts)||0,wrong=Number(x.wrong)||0,correct=Number(x.correct)||0;
+    if(!attempts||!wrong)return null;
+    return {q,attempts,wrong,correct,pct:Math.round(correct/attempts*100),
+      srsLevel:Number(x.srsLevel)||0,weakStreak:Math.max(0,Math.min(WEAK_TARGET,Number(x.weakStreak)||0))};
+  }).filter(Boolean)
+    .sort((a,b)=>b.wrong-a.wrong||a.pct-b.pct||b.attempts-a.attempts||a.q.id-b.q.id)
+    .slice(0,Math.max(1,Number(limit)||20));
+}
+
+// --- 2) Hamulec frustracji: licznik błędów z rzędu w sesji nauki ---
+function frustrationBrakeEnabled(){
+  return !(state.settings&&state.settings.frustrationBrake===false);
+}
+function brakeRegisterAnswer(isGood,item,idx){
+  if(isGood){SESSION740.brakeStreak=0;SESSION740.brakeRecent=[];return false}
+  SESSION740.brakeStreak++;
+  if(item)SESSION740.brakeRecent.push({item,idx});
+  return SESSION740.brakeStreak>=3;
+}
+function stopBrakeTimer(){
+  if(SESSION740.brakeTimer){clearInterval(SESSION740.brakeTimer);SESSION740.brakeTimer=null}
+}
+function brakeReset(){
+  SESSION740.brakeStreak=0;SESSION740.brakeRecent=[];stopBrakeTimer();
+}
+addAnswerEffect(({item,idx,isGood})=>{
+  if(examSimulator||mode!=='learn')return;
+  const hit=brakeRegisterAnswer(isGood,item,idx);
+  if(!hit)return;
+  if(frustrationBrakeEnabled())setTimeout(showFrustrationBrake,350);
+  else brakeReset();
+});
+
+// --- Rodzaj sesji (podsumowanie na ekranie wyniku) ---
+function setSessionKind740(kind){
+  SESSION740.kind=kind||null;
+  try{
+    if(kind)sessionStorage.setItem('udt_session_kind_740',kind);
+    else sessionStorage.removeItem('udt_session_kind_740');
+  }catch(e){}
+}
+function sessionKind740(){
+  if(SESSION740.kind)return SESSION740.kind;
+  try{return sessionStorage.getItem('udt_session_kind_740')}catch(e){return null}
+}
+
+// --- UI: pasek na Start, panele, nakładka hamulca ---
+function hide740Panels(){
+  document.getElementById('dailyPanel')?.classList.add('hidden');
+  document.getElementById('weakMapPanel')?.classList.add('hidden');
+}
+function brakeToggleHTML(){
+  const on=frustrationBrakeEnabled();
+  return `<div class="brake-toggle-row"><span>⏸️ <b>Hamulec frustracji</b> — po 3 błędach z rzędu aplikacja zaproponuje przerwę i pokaże wyjaśnienia. Nic na siłę.</span><button class="secondary mini-btn brake-toggle-btn" onclick="toggleFrustrationBrake()">${on?'Wyłącz':'Włącz'}</button></div>`;
+}
+function toggleFrustrationBrake(){
+  state.settings=state.settings||{};
+  state.settings.frustrationBrake=!frustrationBrakeEnabled();
+  if(!state.settings.frustrationBrake)brakeReset();
+  saveState();
+  document.querySelectorAll('.brake-toggle-btn').forEach(b=>b.textContent=frustrationBrakeEnabled()?'Wyłącz':'Włącz');
+}
+function ensure740UI(){
+  const cont=document.getElementById('homeContinueBtn');
+  if(cont&&!document.getElementById('tools740')){
+    cont.insertAdjacentHTML('afterend',`<div id="tools740" class="tools740">
+      <button onclick="showDailyMaintenance()">🔍 Obsługa codzienna</button>
+      <button class="secondary" onclick="showWeakMap()">🗺️ Mapa słabych punktów</button>
+    </div>`);
+  }
+  const app=document.querySelector('.app'),footer=document.querySelector('.footer');
+  if(app&&!document.getElementById('dailyPanel')){
+    const el=document.createElement('div');
+    el.id='dailyPanel';el.className='card hidden';
+    app.insertBefore(el,footer);
+  }
+  if(app&&!document.getElementById('weakMapPanel')){
+    const el=document.createElement('div');
+    el.id='weakMapPanel';el.className='card hidden';
+    app.insertBefore(el,footer);
+  }
+  if(!document.getElementById('brakeOverlay')){
+    const el=document.createElement('div');
+    el.id='brakeOverlay';el.className='brake-overlay hidden';
+    el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    el.innerHTML='<div class="brake-card card"><div id="brakeBody"></div></div>';
+    document.body.appendChild(el);
+  }
+}
+
+function showDailyMaintenance(){
+  ensure740UI();hideMainPanels();
+  const panel=document.getElementById('dailyPanel');
+  const d=dailyMaintenanceStats();
+  const oralCount=(typeof ORAL_TASKS!=='undefined'&&ORAL_TASKS[activeMachine])?ORAL_TASKS[activeMachine].length:0;
+  panel.innerHTML=`
+    <div class="toolbar"><div><h1>🔍 Obsługa codzienna</h1>
+    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — tylko pytania o oględziny, czynności przed/w trakcie/po pracy, dziennik, usterki i obowiązki obsługującego.</div></div>
+    <button class="secondary" onclick="backToMenu()">Zamknij</button></div>
+    ${d.total?`
+    <div class="row" style="margin-top:12px">
+      <div class="stat"><span class="small">Pula pytań</span><b>${d.total}</b></div>
+      <div class="stat"><span class="small">Przerobione</span><b>${d.seen}/${d.total}</b></div>
+      <div class="stat"><span class="small">Skuteczność</span><b>${d.attempts?d.pct+'%':'—'}</b></div>
+      <div class="stat"><span class="small">Do poprawy</span><b>${d.weak}</b></div>
+    </div>
+    <p class="small" style="margin-top:12px">Krótka sesja, informacja od razu po każdej odpowiedzi. Aplikacja dobiera najpierw pytania zaległe, mylone i nowe, a odpowiedzi zapisują się do SRS tak samo jak w zwykłej nauce.</p>
+    <div class="row" style="margin-top:8px">
+      <button onclick="startDailyMaintenance(10)">▶ 10 pytań</button>
+      <button onclick="startDailyMaintenance(20)">▶ 20 pytań</button>
+      <button class="secondary" onclick="startDailyMaintenance(30)">▶ 30 pytań</button>
+      ${oralCount?`<button class="secondary" onclick="showOralSetup()">🎙️ Karty ustne obsługi (${oralCount})</button>`:''}
+    </div>`
+    :`<p class="small" style="margin-top:12px">W tym module nie ma dość pytań o obsługę codzienną. Przełącz moduł na Żurawie wieżowe — tam pula jest największa.</p>`}
+    ${brakeToggleHTML()}`;
+  panel.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function startDailyMaintenance(count){
+  const pool=dailyMaintenancePool(count);
+  if(!pool.length){showDailyMaintenance();return}
+  backToMenu();
+  document.getElementById('mode').value='learn';
+  activeWeaknessSession=false;
+  startNew(pool);
+  setSessionKind740('daily');
+}
+
+function showWeakMap(){
+  ensure740UI();hideMainPanels();
+  const panel=document.getElementById('weakMapPanel');
+  const ranking=weakMapRanking(QUESTIONS,state.stats,20);
+  const totalWeak=QUESTIONS.filter(q=>(Number(state.stats[q.id]?.wrong)||0)>0).length;
+  panel.innerHTML=`
+    <div class="toolbar"><div><h1>🗺️ Mapa słabych punktów</h1>
+    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — pytania najczęściej mylone, od największej liczby błędów.</div></div>
+    <button class="secondary" onclick="backToMenu()">Zamknij</button></div>
+    ${ranking.length?`
+    <div class="row" style="margin-top:12px">
+      <button onclick="startWeakMapTraining(20)">🎯 Ćwicz tylko te (${ranking.length})</button>
+      ${ranking.length>10?'<button class="secondary" onclick="startWeakMapTraining(10)">Ćwicz 10 najgorszych</button>':''}
+    </div>
+    <p class="small" style="margin-top:10px">Pokazano ${ranking.length} z ${totalWeak} pytań z błędami. Kliknij wiersz, żeby zobaczyć pytanie i wyjaśnienie. Sesja zapisuje się do SRS i treningu słabości jak zwykle.</p>
+    <div class="weakmap-list">${ranking.map((x,i)=>`
+      <button class="weakmap-row" onclick="openQuestionDetail(${x.q.id})">
+        <span class="weakmap-rank">${i+1}</span>
+        <span class="weakmap-text"><b>Pytanie ${x.q.id}</b><small>${escapeHtml(clean(x.q.q))}</small></span>
+        <span class="weakmap-meta"><b>${x.wrong}× błąd</b><small>${x.pct}% skuteczności • ${x.attempts} prób • słabość ${x.weakStreak}/${WEAK_TARGET}</small></span>
+      </button>`).join('')}
+    </div>`
+    :`<p class="small" style="margin-top:12px">🌱 Jeszcze nie ma tu danych — żadne pytanie w tym module nie zostało pomylone. Zrób jedną sesję nauki, a mapa sama wskaże, co warto powtórzyć.</p>
+    <div class="row" style="margin-top:8px"><button onclick="showSessionSetup()">📝 Nowa sesja ABC</button><button class="secondary" onclick="showDailyMaintenance()">🔍 Obsługa codzienna</button></div>`}
+    ${brakeToggleHTML()}`;
+  panel.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function startWeakMapTraining(count){
+  const list=weakMapRanking(QUESTIONS,state.stats,count).map(x=>x.q);
+  if(!list.length){showWeakMap();return}
+  backToMenu();
+  document.getElementById('mode').value='learn';
+  // startWeakPool: trening słabości (5 sukcesów w odstępach) + SRS.
+  startWeakPool(shuffle([...list]));
+  setSessionKind740('weakmap');
+}
+
+// --- Hamulec frustracji: nakładka ---
+function brakeWrongHTML(entry){
+  const q=entry.item;
+  let why='',memory='';
+  try{
+    const d=teachingExplanation(q);why=d.why;memory=d.memory;
+  }catch(e){
+    try{why=learningAssistantData(q,entry.idx).short}catch(_){}
+  }
+  return `<div class="brake-wrong">
+    <b>Pytanie ${q.id}: ${escapeHtml(clean(q.q))}</b>
+    <div class="badText">Twoja: ${letter(entry.idx)}. ${escapeHtml(clean(q.a[entry.idx]||''))}</div>
+    <div class="goodText">Poprawna: ${letter(q.correct)}. ${escapeHtml(clean(q.correctText||q.a[q.correct]||''))}</div>
+    ${why?`<p>💡 ${escapeHtml(why)}</p>`:''}
+    ${memory?`<p>🧠 ${escapeHtml(memory)}</p>`:''}
+  </div>`;
+}
+function showFrustrationBrake(){
+  ensure740UI();
+  const overlay=document.getElementById('brakeOverlay'),body=document.getElementById('brakeBody');
+  if(!overlay||!body)return;
+  const recent=SESSION740.brakeRecent.slice(-3);
+  body.innerHTML=`
+    <h1>⏸️ Trzy błędy z rzędu</h1>
+    <p>To sygnał, nie wyrok. Zmęczona głowa myli się częściej — a te trzy pytania właśnie pokazały, co warto utrwalić. Przeczytaj wyjaśnienia na spokojnie i wybierz, co dalej.</p>
+    ${recent.map(brakeWrongHTML).join('')}
+    <div class="row brake-actions">
+      <button onclick="startBrakeBreak()">🌿 Przerwa 2 minuty</button>
+      <button class="secondary" onclick="brakeContinue()">Ćwiczę dalej</button>
+      <button class="secondary" onclick="brakeFinishSession()">Zakończ sesję</button>
+    </div>`;
+  overlay.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function hideFrustrationBrake(){
+  stopBrakeTimer();
+  document.getElementById('brakeOverlay')?.classList.add('hidden');
+}
+function brakeContinue(){
+  hideFrustrationBrake();brakeReset();
+  document.getElementById('next')?.focus();
+}
+function brakeFinishSession(){
+  hideFrustrationBrake();brakeReset();
+  finish(false,true);
+}
+function startBrakeBreak(){
+  ensure740UI();
+  const body=document.getElementById('brakeBody');
+  SESSION740.brakeLeft=120;
+  const render=()=>{
+    const m=Math.floor(SESSION740.brakeLeft/60),s=SESSION740.brakeLeft%60;
+    body.innerHTML=`
+      <h1>🌿 Przerwa</h1>
+      <div class="brake-timer">${m}:${String(s).padStart(2,'0')}</div>
+      <p>Odłóż telefon, rozprostuj plecy, napij się wody. Pytania poczekają — sesja jest zapisana w miejscu, w którym skończyłeś.</p>
+      <div class="row brake-actions">
+        <button class="secondary" onclick="brakeContinue()">Wróć do nauki teraz</button>
+        <button class="secondary" onclick="brakeFinishSession()">Zakończ sesję</button>
+      </div>`;
+  };
+  render();
+  stopBrakeTimer();
+  SESSION740.brakeTimer=setInterval(()=>{
+    SESSION740.brakeLeft--;
+    if(SESSION740.brakeLeft>0){render();return}
+    stopBrakeTimer();
+    try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}
+    body.innerHTML=`
+      <h1>✅ Przerwa skończona</h1>
+      <p>Dwie minuty za Tobą. Wracamy do pytań na świeżo, czy kończymy na dziś? Obie opcje są dobre — liczy się to, że zrobiłeś sesję.</p>
+      <div class="row brake-actions">
+        <button onclick="brakeContinue()">Ćwiczę dalej</button>
+        <button class="secondary" onclick="brakeFinishSession()">Zakończ sesję</button>
+      </div>`;
+  },1000);
+}
+
+// --- Podsumowanie sesji obsługi codziennej / mapy na ekranie wyniku ---
+function appendSessionKindSummary740(kind){
+  const result=document.getElementById('result');
+  if(!result)return;
+  document.getElementById('sessionKindSummary740')?.remove();
+  const answeredCount=answersLog.length;
+  const pct=answeredCount?Math.round(correct/answeredCount*100):0;
+  const el=document.createElement('div');
+  el.id='sessionKindSummary740';el.className='session-kind-summary';
+  if(kind==='daily'){
+    const d=dailyMaintenanceStats();
+    el.innerHTML=`<b>🔍 Obsługa codzienna: ${correct}/${answeredCount} (${pct}%)</b>
+      <p class="small">Cała pula to ${d.total} pytań, przerobione ${d.seen}, do poprawy ${d.weak}. Krótkie sesje codziennie robią tu większą robotę niż jedna długa.</p>
+      <div class="row"><button onclick="startDailyMaintenance(20)">▶ Jeszcze 20 z obsługi</button>
+      <button class="secondary" onclick="showWeakMap()">🗺️ Mapa słabych punktów</button></div>`;
+  }else{
+    el.innerHTML=`<b>🗺️ Mapa słabych punktów: ${correct}/${answeredCount} (${pct}%)</b>
+      <p class="small">Pytania z mapy wypadają z niej po pięciu poprawnych odpowiedziach rozłożonych w czasie — nie trzeba ich zaliczać na siłę jednego dnia.</p>
+      <div class="row"><button onclick="showWeakMap()">🗺️ Zobacz mapę ponownie</button>
+      <button class="secondary" onclick="showDailyMaintenance()">🔍 Obsługa codzienna</button></div>`;
+  }
+  const review=document.getElementById('reviewBox');
+  result.insertBefore(el,review);
+}
+
+// --- Integracja z istniejącymi ekranami (łańcuch wrapperów jak wcześniej) ---
+const _hideMainPanels740=window.hideMainPanels;
+window.hideMainPanels=function(){_hideMainPanels740();hide740Panels()};
+const _backToMenu740=window.backToMenu;
+window.backToMenu=function(){hide740Panels();hideFrustrationBrake();brakeReset();_backToMenu740()};
+const _showMachinePicker740=window.showMachinePicker;
+window.showMachinePicker=function(addHistory=true){hide740Panels();hideFrustrationBrake();_showMachinePicker740(addHistory)};
+const _showAcademy740=window.showAcademy;
+if(typeof _showAcademy740==='function')window.showAcademy=function(){hide740Panels();_showAcademy740()};
+const _showOralSetup740=window.showOralSetup;
+if(typeof _showOralSetup740==='function')window.showOralSetup=function(){hide740Panels();_showOralSetup740()};
+const _updateMachineUI740=window.updateMachineUI;
+window.updateMachineUI=function(){_updateMachineUI740();hide740Panels()};
+const _startNew740=window.startNew;
+window.startNew=function(customPool=null){brakeReset();setSessionKind740(null);_startNew740(customPool)};
+const _finish740=window.finish;
+window.finish=function(completed=false,skipConfirm=false){
+  const kind=sessionKind740();
+  _finish740(completed,skipConfirm);
+  const result=document.getElementById('result');
+  if(result&&!result.classList.contains('hidden')){
+    if(kind)appendSessionKindSummary740(kind);
+    setSessionKind740(null);
+    brakeReset();hideFrustrationBrake();
+  }
+};
+window.addEventListener('DOMContentLoaded',()=>{ensure740UI()});

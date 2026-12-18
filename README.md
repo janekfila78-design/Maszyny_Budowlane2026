@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.3.0 — Wyjaśnienia z powodem odrzucenia każdej odpowiedzi
+## Wersja bieżąca: 7.4.0 — Obsługa codzienna, hamulec frustracji, mapa słabych punktów
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,
@@ -12,7 +12,10 @@ Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do częś
 - Akademia Operatora z grami proceduralnymi,
 - egzamin próbny 1:1,
 - jeden wspólny Mentor dla teorii, obsługi, technologii i gier,
-- rozbudowana sekcja „O co tu chodzi?” zamiast pustego „Dlaczego?”.
+- rozbudowana sekcja „O co tu chodzi?” zamiast pustego „Dlaczego?”,
+- tryb „Obsługa codzienna” — krótkie sesje tylko z pytań o oględziny, czynności przed/w trakcie/po pracy, dziennik i usterki,
+- hamulec frustracji — po 3 błędach z rzędu propozycja przerwy z wyjaśnieniami ostatnich błędów,
+- mapa słabych punktów — najczęściej mylone pytania i sesja „Ćwicz tylko te”.
 
 ## Uruchomienie
 Rozpakuj pliki i otwórz `index.html`. Pełne funkcje PWA, aktualizacje i mikrofon najlepiej działają przez HTTPS, np. GitHub Pages.

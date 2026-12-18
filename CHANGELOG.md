@@ -1,3 +1,10 @@
+## 7.4.0 — Obsługa codzienna, hamulec frustracji, mapa słabych punktów
+- Nowy tryb „Obsługa codzienna” (przycisk na ekranie Start): krótkie sesje 10/20/30 pytań tylko o oględziny, czynności przed/w trakcie/po pracy, dziennik konserwacji, usterki i obowiązki obsługującego. W bazie żurawi pula liczy 82 pytania dobrane z istniejącej bazy; najpierw zaległe, mylone i nowe. Odpowiedzi zapisują się do SRS jak w zwykłej nauce. Z panelu można też przejść do kart ustnych obsługi.
+- Hamulec frustracji: po 3 błędnych odpowiedziach z rzędu w sesji nauki aplikacja pokazuje wyjaśnienia ostatnich błędów i proponuje przerwę 2 minuty, dalsze ćwiczenie albo zakończenie sesji. Licznik resetuje się po poprawnej odpowiedzi; hamulec można wyłączyć w panelach obsługi codziennej i mapy słabych punktów.
+- Mapa słabych punktów (przycisk na ekranie Start): top 20 najczęściej mylonych pytań z liczbą błędów, skutecznością i postępem słabości, przycisk „Ćwicz tylko te” uruchamia sesję z tych pytań w ramach treningu słabości i SRS.
+- Ekran wyniku sesji obsługi codziennej i mapy pokazuje podsumowanie z przyciskiem kolejnej sesji.
+- Treść pytań, poprawne odpowiedzi, SRS, Mentor i zapisane postępy bez zmian.
+
 ## 7.3.0 — Wyjaśnienia, które tłumaczą, dlaczego inne odpowiedzi są złe
 - Każda błędna odpowiedź ma teraz własny powód odrzucenia wynikający z jej treści: odpowiedź częściowo prawdziwa (składnik odpowiedzi złożonej), zły komplet („wszystkie”/„a i b”), wartość za duża/za mała z jednostką, inna osoba lub instytucja (operator/konserwator/inspektor UDT/hakowy/sygnalista), inny dokument, inny termin, odwrócona zasada, odpowiedź za kategoryczna („zawsze/nigdy”) albo za wąska („tylko”).
 - Naprawiono fałszywe „odwraca warunek”: wykrywanie negacji łapało „nie” wewnątrz słów (np. „konserwatora”), a prawdziwe składniki odpowiedzi złożonych były opisywane jako błędne.
