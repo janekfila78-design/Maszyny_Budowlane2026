@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.4.0 — Obsługa codzienna, hamulec frustracji, mapa słabych punktów
+## Wersja bieżąca: 7.5.0 — Karty OTC z wytycznych UDT
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,
@@ -15,7 +15,8 @@ Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do częś
 - rozbudowana sekcja „O co tu chodzi?” zamiast pustego „Dlaczego?”,
 - tryb „Obsługa codzienna” — krótkie sesje tylko z pytań o oględziny, czynności przed/w trakcie/po pracy, dziennik i usterki,
 - hamulec frustracji — po 3 błędach z rzędu propozycja przerwy z wyjaśnieniami ostatnich błędów,
-- mapa słabych punktów — najczęściej mylone pytania i sesja „Ćwicz tylko te”.
+- mapa słabych punktów — najczęściej mylone pytania i sesja „Ćwicz tylko te”,
+- karty OTC — 21 czynności obsługi technicznej codziennej z wytycznych UDT egzaminu praktycznego na żurawie wieżowe i szybkomontujące: losowanie jak komisja, wzorzec krok po kroku, formułka do komisji i samoocena w SRS.
 
 ## Uruchomienie
 Rozpakuj pliki i otwórz `index.html`. Pełne funkcje PWA, aktualizacje i mikrofon najlepiej działają przez HTTPS, np. GitHub Pages.

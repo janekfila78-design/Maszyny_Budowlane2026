@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.4.0';
+const UDT_VERSION='7.5.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -1432,6 +1432,7 @@ function ensure740UI(){
     cont.insertAdjacentHTML('afterend',`<div id="tools740" class="tools740">
       <button onclick="showDailyMaintenance()">🔍 Obsługa codzienna</button>
       <button class="secondary" onclick="showWeakMap()">🗺️ Mapa słabych punktów</button>
+      <button class="secondary" onclick="showOtcCards()">🏗️ Karty OTC (21)</button>
     </div>`);
   }
   const app=document.querySelector('.app'),footer=document.querySelector('.footer');
@@ -1476,6 +1477,7 @@ function showDailyMaintenance(){
       <button onclick="startDailyMaintenance(20)">▶ 20 pytań</button>
       <button class="secondary" onclick="startDailyMaintenance(30)">▶ 30 pytań</button>
       ${oralCount?`<button class="secondary" onclick="showOralSetup()">🎙️ Karty ustne obsługi (${oralCount})</button>`:''}
+      ${activeMachine==='cranes'?'<button class="secondary" onclick="showOtcCards()">🏗️ Karty OTC z wytycznych UDT (21)</button>':''}
     </div>`
     :`<p class="small" style="margin-top:12px">W tym module nie ma dość pytań o obsługę codzienną. Przełącz moduł na Żurawie wieżowe — tam pula jest największa.</p>`}
     ${brakeToggleHTML()}`;

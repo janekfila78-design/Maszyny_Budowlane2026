@@ -1,3 +1,9 @@
+## 7.5.0 — Karty OTC z wytycznych UDT
+- Nowy moduł „Karty OTC (21)” (przycisk na ekranie Start i w panelu obsługi codziennej, moduł żurawi): 21 kart odpowiadających punktom 1–21 części pierwszej egzaminu praktycznego z wytycznych UDT dla żurawi wieżowych i szybkomontujących (wydanie 2, 31.03.2021) — dokumentacja, oznakowanie, hak i zblocze, cięgno nośne, wyłączniki krańcowe, kleszcze przeciwwiatrowe, połączenia konstrukcji, posadowienie, rozstawienie, sterowanie i STOP, próby hamulców z ładunkiem, pozycja wolno wiatrowa, blokada „zerowa” i czynność z instrukcji eksploatacji.
+- Każda karta: cel, wykonanie krok po kroku, kryteria zaliczenia, typowe błędy, gotowa formułka do komisji i powiązane pytania z bazy żurawiowej.
+- Tryb „Losuj czynność OTC” jak komisja: najpierw odpowiedź na głos, potem wzorzec. Samoocena Umiem/Ćwiczę/Do powtórki zapisuje się lokalnie i korzysta z tego samego SRS co karty ustne.
+- Treść pytań, poprawne odpowiedzi i zapisane postępy bez zmian.
+
 ## 7.4.0 — Obsługa codzienna, hamulec frustracji, mapa słabych punktów
 - Nowy tryb „Obsługa codzienna” (przycisk na ekranie Start): krótkie sesje 10/20/30 pytań tylko o oględziny, czynności przed/w trakcie/po pracy, dziennik konserwacji, usterki i obowiązki obsługującego. W bazie żurawi pula liczy 82 pytania dobrane z istniejącej bazy; najpierw zaległe, mylone i nowe. Odpowiedzi zapisują się do SRS jak w zwykłej nauce. Z panelu można też przejść do kart ustnych obsługi.
 - Hamulec frustracji: po 3 błędnych odpowiedziach z rzędu w sesji nauki aplikacja pokazuje wyjaśnienia ostatnich błędów i proponuje przerwę 2 minuty, dalsze ćwiczenie albo zakończenie sesji. Licznik resetuje się po poprawnej odpowiedzi; hamulec można wyłączyć w panelach obsługi codziennej i mapy słabych punktów.
