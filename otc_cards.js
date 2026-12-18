@@ -303,6 +303,7 @@ function showOtcCards(){
     <p class="small" style="margin-top:12px">Ćwicz jak na egzaminie: losujesz czynność, mówisz na głos, co robisz krok po kroku i co powiesz komisji, dopiero potem odsłaniasz wzorzec i oceniasz się uczciwie. Samoocena zapisuje się do SRS.</p>
     <div class="row" style="margin-top:8px">
       <button onclick="drawOtcCard()">🎲 Losuj czynność OTC</button>
+      <button onclick="startOtcSimulator()">🎓 Symulator komisji</button>
       <button class="secondary" onclick="showDailyMaintenance()">🔍 Pytania o obsługę codzienną</button>
     </div>
     <div class="otc-list">${OTC_CARDS.map(c=>`
@@ -336,6 +337,7 @@ function openOtcCard(n,drawn=false){
       <p class="small">Najpierw powiedz na głos, jak wykonasz czynność krok po kroku i co powiesz komisji. Potem odsłoń wzorzec.</p>
       <div class="row"><button onclick="revealOtcCard()" id="otcRevealBtn">Pokaż wzorzec</button>
       <button class="secondary" onclick="drawOtcCard()">🎲 Losuj inną</button></div>
+      ${otcVoiceBlockHTML('otcVoice','Powiedz formułkę do komisji na głos albo wpisz ją poniżej. Aplikacja sprawdzi kluczowe elementy karty i pokaże, czego zabrakło.')}
     </div>
     <div id="otcAnswer" class="hidden">
       <div class="oral-answer-block"><b>Wykonanie krok po kroku</b>
@@ -381,3 +383,277 @@ window.showMachinePicker=function(addHistory=true){hideOtcPanel();_showMachinePi
 const _updateMachineUI750=window.updateMachineUI;
 window.updateMachineUI=function(){_updateMachineUI750();hideOtcPanel()};
 window.addEventListener('DOMContentLoaded',()=>{ensureOtcUI()});
+
+// === 7.6.0: symulator komisji OTC + nagrywanie odpowiedzi ustnej ===
+// Symulator: komisja wskazuje JEDNĄ losową czynność, timer, odpowiedź
+// zatwierdzana bez poprawy, potem dopytania jak komisja i wynik na końcu.
+// Głos: Web Speech API (jak trener ustny) + nagranie audio do odsłuchania;
+// analiza kluczowych elementów karty przez ten sam silnik co oral_ai.js,
+// z fallbackiem na ręczne wpisanie odpowiedzi.
+
+const OTC_FOLLOWUPS760={
+1:['A co, jeśli decyzja zezwalająca na eksploatację straciła ważność wczoraj?','W dzienniku konserwacji jest wpis o usterce bez potwierdzenia usunięcia. Co robisz?','Czym różni się protokół badania od decyzji zezwalającej na eksploatację?'],
+2:['Piktogram jest zamalowany farbą. Możesz pracować?','Numer na tabliczce nie zgadza się z dokumentacją. Co robisz?','Do czego służy tablica udźwigów i kiedy do niej zaglądasz?'],
+3:['Zapadka haka nie wraca sprężyście. Co robisz?','Czy hak można naprawić spawaniem?','Co sprawdzasz w zbloczu poza samym hakiem?'],
+4:['Na linie widzisz kilka zerwanych drutów. Skąd wiesz, czy to już dyskwalifikuje linę?','Dlaczego oględziny liny tylko przy zatrzymanym mechanizmie?','Co oznacza nierówne ułożenie zwojów na bębnie?'],
+5:['A co, jeśli wyłącznik krańcowy nie zadziała?','Dlaczego próba na najmniejszej prędkości i bez ładunku?','Po zadziałaniu wyłącznika który ruch ma być możliwy?'],
+6:['Po co zwoje zapasowe na bębnie?','Co się stanie, jeśli lina odwije się całkowicie?','Dlaczego nie opuszczasz haka do samej ziemi?'],
+7:['Wodzak zatrzymał się na ograniczniku mechanicznym, nie wyłącznikiem. Zaliczysz próbę?','Dlaczego sprawdzasz oba końce wysięgnika?','Co robisz po zadziałaniu wyłącznika?'],
+8:['Wysięg minimalny to wysięgnik podniesiony czy opuszczony?','A co, jeśli wyłącznik nie zadziała?','Dlaczego próba bez ładunku?'],
+9:['Jaki udźwig ma żuraw przy wysięgu maksymalnym?','A co, jeśli wyłącznik nie zadziała?','Co obserwujesz podczas próby poza samym ruchem?'],
+10:['Po co są kleszcze przeciwwiatrowe?','Żuraw zostaje na noc przy zapowiadanym wietrze. Co robisz z kleszczami?','Sprawdzasz jedną parę kleszczy czy wszystkie?'],
+11:['Brakuje zawleczki sworznia. Możesz pracować?','Czy operator naprawia połączenia konstrukcji samodzielnie?','Jak sprawdzasz połączenia bez wspinania się na konstrukcję?'],
+12:['Fundament jest podmyty po deszczu. Co robisz?','Skąd wiesz, jakie odchylenie poziomu jest dopuszczalne?','Dlaczego nie wolno „pracować ostrożniej” przy złym posadowieniu?'],
+13:['Konfiguracja żurawia nie zgadza się z dokumentacją montażu. Co robisz?','Co sprawdzasz w strefie pracy przeciwwysięgnika?','Dlaczego zmiana konfiguracji zmienia udźwigi?'],
+14:['Dlaczego przed jazdą zwalniasz kleszcze?','Żuraw zatrzymał się na odboju. Co to oznacza?','Jak zabezpieczasz żuraw po próbie?'],
+15:['Manipulator nie wraca do położenia neutralnego. Co robisz?','Po naciśnięciu STOP jak ponownie uruchamiasz żuraw?','Kierunek ruchu nie zgadza się z oznaczeniem. Możesz pracować?'],
+16:['Przed czym chroni to urządzenie i co się stanie po jego zadziałaniu?','Czy wolno mostkować zabezpieczenie na czas próby?','Skąd bierzesz procedurę próby tego urządzenia?'],
+17:['Ładunek powoli opada po zatrzymaniu. Co robisz?','Dlaczego próba na niewielkiej wysokości?','Skąd wiesz, że masa ładunku jest dopuszczalna dla tego wysięgu?'],
+18:['Wysięg samoczynnie rośnie pod ładunkiem. Co robisz?','Dlaczego sprawdzasz tablicę udźwigów przed zmianą wysięgu z ładunkiem?','Co robisz przed obserwacją hamulca z wahaniami ładunku?'],
+19:['Dlaczego pozycja wolno wiatrowa chroni konstrukcję?','Co zostawiasz na haku na noc?','Co sprawdzasz w zasięgu obrotu wysięgnika?'],
+20:['Po co jest blokada zerowa?','Manipulator był wychylony, gdy wróciło zasilanie. Co ma się stać?','Czy próbę blokady możesz improwizować poza instrukcją?'],
+21:['Skąd bierzesz zakres i warunki tej czynności?','Gdzie kończy się obsługa operatora, a zaczyna praca konserwatora?','Jak kończysz czynność: jaka decyzja i jaki wpis?']
+};
+function otcFollowups760(card,analysis){
+  const bank=OTC_FOLLOWUPS760[card.n]||[];
+  const out=[];
+  // Najpierw dopytanie o brakujący element odpowiedzi, potem z banku karty.
+  const missing=(analysis&&analysis.missing||[])[0];
+  if(missing)out.push('Doprecyzuj: '+missing.text.replace(/[.!?]+$/,'').toLowerCase()+'.');
+  bank.forEach(q=>{if(out.length<3&&!out.includes(q))out.push(q)});
+  return out.slice(0,3);
+}
+function otcAnalyze760(card,transcript){
+  const task={steps:card.steps,answer:card.formula,trap:(card.errors||[]).join(' ')};
+  if(typeof analyzeOralAnswer==='function')return analyzeOralAnswer(task,transcript);
+  // Fallback bez oral_ai.js: proste sprawdzenie słów kluczowych z formułki.
+  const words=[...new Set(String(card.formula).toLowerCase().replace(/[^a-ząćęłńóśźż ]/gi,' ').split(' ').filter(w=>w.length>=5))].slice(0,20);
+  const t=String(transcript||'').toLowerCase();
+  const hits=words.filter(w=>t.includes(w.slice(0,6)));
+  const score=words.length?Math.round(hits.length/words.length*100):0;
+  return {score,covered:[],missing:score<70?[{text:'Kluczowe elementy formułki do komisji'}]:[],wordCount:t.split(/\s+/).filter(Boolean).length};
+}
+function otcVoiceSupported760(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
+function otcVoiceBlockHTML(prefix,hint){
+  return `<div class="otc-voice">
+    <div class="toolbar"><b>🎤 Odpowiedź ustna</b>
+    <button class="secondary mini-btn" id="${prefix}Btn" onclick="toggleOtcVoice('${prefix}')">🎤 Nagraj odpowiedź</button></div>
+    <p class="small">${hint}</p>
+    <div id="${prefix}Status" class="oral-voice-status">${otcVoiceSupported760()?'Transkrypcja mowy jest obsługiwana.':'Brak automatycznej transkrypcji w tej przeglądarce — wpisz odpowiedź ręcznie poniżej, analiza działa tak samo.'}</div>
+    <audio id="${prefix}Playback" class="hidden" controls></audio>
+    <textarea id="${prefix}Text" class="oral-transcript" placeholder="Twoja odpowiedź pojawi się tutaj. Możesz ją też wpisać lub poprawić ręcznie."></textarea>
+    <div class="row"><button class="secondary" onclick="analyzeOtcVoice('${prefix}')">🤖 Sprawdź kluczowe elementy</button></div>
+    <div id="${prefix}Result"></div>
+  </div>`;
+}
+const OTC_VOICE760={recognition:null,recorder:null,chunks:[],listening:false,prefix:null,finalText:''};
+function otcVoiceStatus760(prefix,text,kind=''){
+  const el=document.getElementById(prefix+'Status');if(!el)return;
+  el.textContent=text;el.className='oral-voice-status '+kind;
+}
+async function toggleOtcVoice(prefix){
+  if(OTC_VOICE760.listening){stopOtcVoice();return}
+  const ta=document.getElementById(prefix+'Text');if(!ta)return;
+  OTC_VOICE760.prefix=prefix;OTC_VOICE760.finalText=ta.value.trim();
+  OTC_VOICE760.chunks=[];
+  let mediaOk=false;
+  try{
+    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder){
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      OTC_VOICE760.recorder=new MediaRecorder(stream);
+      OTC_VOICE760.recorder.ondataavailable=e=>{if(e.data.size)OTC_VOICE760.chunks.push(e.data)};
+      OTC_VOICE760.recorder.onstop=()=>{
+        const blob=new Blob(OTC_VOICE760.chunks,{type:OTC_VOICE760.recorder.mimeType||'audio/webm'});
+        const audio=document.getElementById(prefix+'Playback');
+        if(audio){audio.src=URL.createObjectURL(blob);audio.classList.remove('hidden')}
+        stream.getTracks().forEach(t=>t.stop());
+      };
+      OTC_VOICE760.recorder.start();mediaOk=true;
+    }
+  }catch(e){mediaOk=false}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SR){
+    try{
+      const rec=new SR();rec.lang='pl-PL';rec.continuous=true;rec.interimResults=true;
+      rec.onresult=e=>{
+        let interim='';
+        for(let i=e.resultIndex;i<e.results.length;i++){
+          const txt=e.results[i][0].transcript;
+          if(e.results[i].isFinal)OTC_VOICE760.finalText=(OTC_VOICE760.finalText+' '+txt).trim();else interim+=txt;
+        }
+        ta.value=(OTC_VOICE760.finalText+(interim?' '+interim:'')).trim();
+      };
+      rec.onerror=e=>otcVoiceStatus760(prefix,'Rozpoznawanie mowy: '+e.error+' — możesz wpisać odpowiedź ręcznie.','bad');
+      rec.onend=()=>{if(OTC_VOICE760.listening){try{rec.start()}catch(_){}}};
+      OTC_VOICE760.recognition=rec;rec.start();
+    }catch(e){OTC_VOICE760.recognition=null}
+  }
+  if(!mediaOk&&!OTC_VOICE760.recognition){
+    otcVoiceStatus760(prefix,'Nie udało się uruchomić mikrofonu. Wpisz odpowiedź ręcznie — analiza kluczowych elementów działa tak samo.','bad');
+    return;
+  }
+  OTC_VOICE760.listening=true;
+  const btn=document.getElementById(prefix+'Btn');
+  if(btn){btn.textContent='⏹ Zatrzymaj nagrywanie';btn.classList.add('recording')}
+  otcVoiceStatus760(prefix,OTC_VOICE760.recognition?'Nagrywam i zamieniam mowę na tekst…':'Nagrywam audio. Transkrypcji brak — wpisz odpowiedź ręcznie po nagraniu.','live');
+}
+function stopOtcVoice(){
+  const prefix=OTC_VOICE760.prefix;
+  OTC_VOICE760.listening=false;
+  try{OTC_VOICE760.recognition&&OTC_VOICE760.recognition.stop()}catch(_){}
+  try{if(OTC_VOICE760.recorder&&OTC_VOICE760.recorder.state!=='inactive')OTC_VOICE760.recorder.stop()}catch(_){}
+  OTC_VOICE760.recognition=null;
+  if(prefix){
+    const btn=document.getElementById(prefix+'Btn');
+    if(btn){btn.textContent='🎤 Nagraj odpowiedź';btn.classList.remove('recording')}
+    otcVoiceStatus760(prefix,'Nagranie zatrzymane. Możesz poprawić tekst i uruchomić analizę.','ok');
+  }
+}
+function otcAnalysisHTML760(analysis){
+  const missing=(analysis.missing||[]).slice(0,5);
+  const covered=(analysis.covered||[]).slice(0,5);
+  return `<div class="oral-analysis" style="margin-top:10px">
+    <div class="oral-score"><b>${analysis.score}%</b><span>${analysis.score>=88?'Odpowiedź kompletna, jak do komisji.':analysis.score>=68?'Dobra baza — komisja mogłaby dopytać o braki.':analysis.score>=42?'Częściowo poprawna — brakuje ważnych elementów.':'Za krótko albo nietrafione. Odsłoń wzorzec i spróbuj jeszcze raz.'}</span></div>
+    <div class="oral-analysis-grid">
+      <div><b>✅ Wykryte elementy</b><ul>${covered.length?covered.map(x=>`<li>${escapeHtml(x.text)}</li>`).join(''):'<li>Brak pewnie wykrytych elementów.</li>'}</ul></div>
+      <div><b>📋 Czego zabrakło</b><ul>${missing.length?missing.map(x=>`<li>${escapeHtml(x.text)}</li>`).join(''):'<li>Nie wykryto istotnych braków.</li>'}</ul></div>
+    </div></div>`;
+}
+function analyzeOtcVoice(prefix){
+  if(OTC_VOICE760.listening)stopOtcVoice();
+  const card=prefix==='otcSimVoice'?(OTC_SIM760&&OTC_SIM760.card):otcCurrent;
+  const ta=document.getElementById(prefix+'Text'),out=document.getElementById(prefix+'Result');
+  if(!card||!ta||!out)return;
+  const transcript=ta.value.trim();
+  if(transcript.length<3){otcVoiceStatus760(prefix,'Najpierw nagraj albo wpisz odpowiedź.','bad');return}
+  out.innerHTML=otcAnalysisHTML760(otcAnalyze760(card,transcript));
+}
+
+// --- Symulator komisji OTC ---
+const OTC_SIM760={card:null,phase:null,timer:null,left:0,startedAt:0,followups:[],followupIdx:0,answers:[]};
+function otcSimStopTimer(){if(OTC_SIM760.timer){clearInterval(OTC_SIM760.timer);OTC_SIM760.timer=null}}
+function otcSimStartTimer(seconds,onTimeout){
+  otcSimStopTimer();OTC_SIM760.left=seconds;
+  const render=()=>{
+    const el=document.getElementById('otcSimTimer');if(!el)return;
+    const m=Math.floor(OTC_SIM760.left/60),s=OTC_SIM760.left%60;
+    el.textContent=`${m}:${String(s).padStart(2,'0')}`;
+    el.classList.toggle('timer-danger',OTC_SIM760.left<=30);
+  };
+  render();
+  OTC_SIM760.timer=setInterval(()=>{
+    OTC_SIM760.left--;render();
+    if(OTC_SIM760.left<=0){otcSimStopTimer();try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}onTimeout&&onTimeout()}
+  },1000);
+}
+function startOtcSimulator(){
+  ensureOtcUI();
+  if(activeMachine!=='cranes'){showOtcCards();return}
+  stopOtcVoice();
+  const card=otcRandomCard(OTC_SIM760.card?OTC_SIM760.card.n:null);
+  OTC_SIM760.card=card;OTC_SIM760.phase='answer';OTC_SIM760.followups=[];OTC_SIM760.followupIdx=0;OTC_SIM760.answers=[];
+  OTC_SIM760.startedAt=Date.now();otcCurrent=card;otcRevealed=false;
+  hideMainPanels();
+  const panel=document.getElementById('otcPanel');
+  panel.innerHTML=`
+    <div class="toolbar"><div><span class="pill">🎓 SYMULATOR KOMISJI OTC</span>
+    <span class="pill">⏱️ <b id="otcSimTimer">3:00</b></span></div>
+    <button class="secondary" onclick="otcSimAbort()">Przerwij symulację</button></div>
+    <div class="oral-command"><span>KOMISJA WSKAZUJE CZYNNOŚĆ — JEDNA, BEZ MOŻLIWOŚCI POPRAWY</span>
+      <h2>${escapeHtml(card.title)}</h2>
+      <p><b>Cel:</b> ${escapeHtml(card.goal)}</p>
+      <p class="small">Masz 3 minuty. Powiedz na głos albo wpisz, jak wykonasz czynność krok po kroku i co powiesz komisji. Po zatwierdzeniu nie ma poprawy — komisja zada dopytania, wynik na końcu.</p>
+      ${otcVoiceBlockHTML('otcSimVoice','Nagraj odpowiedź albo wpisz ją ręcznie. Analiza pokaże się dopiero w wyniku końcowym.')}
+      <div class="row" style="margin-top:10px"><button onclick="otcSimSubmitAnswer()">Zatwierdź odpowiedź (bez poprawy)</button></div>
+    </div>`;
+  panel.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+  otcSimStartTimer(180,()=>{if(OTC_SIM760.phase==='answer')otcSimSubmitAnswer(true)});
+}
+function otcSimSubmitAnswer(timedOut=false){
+  if(OTC_SIM760.phase!=='answer')return;
+  if(OTC_VOICE760.listening)stopOtcVoice();
+  otcSimStopTimer();
+  const ta=document.getElementById('otcSimVoiceText');
+  const answer=ta?ta.value.trim():'';
+  OTC_SIM760.answers.push(answer);
+  const analysis=otcAnalyze760(OTC_SIM760.card,answer);
+  OTC_SIM760.followups=otcFollowups760(OTC_SIM760.card,analysis);
+  OTC_SIM760.followupIdx=0;OTC_SIM760.phase='followup';
+  otcSimRenderFollowup(timedOut);
+}
+function otcSimRenderFollowup(timedOut=false){
+  const card=OTC_SIM760.card,idx=OTC_SIM760.followupIdx,total=OTC_SIM760.followups.length;
+  const panel=document.getElementById('otcPanel');
+  panel.innerHTML=`
+    <div class="toolbar"><div><span class="pill">🎓 KOMISJA DOPYTUJE ${idx+1}/${total}</span>
+    <span class="pill">⏱️ <b id="otcSimTimer">1:00</b></span></div>
+    <button class="secondary" onclick="otcSimAbort()">Przerwij symulację</button></div>
+    <div class="oral-command"><span>${timedOut?'CZAS ODPOWIEDZI MINĄŁ — KOMISJA PRZECHODZI DO DOPYTAŃ':'PYTANIE UZUPEŁNIAJĄCE KOMISJI'}</span>
+      <h2>${escapeHtml(OTC_SIM760.followups[idx])}</h2>
+      <p class="small">Czynność: ${escapeHtml(card.title)}. Masz minutę, odpowiedź zatwierdzasz bez poprawy.</p>
+      ${otcVoiceBlockHTML('otcSimVoice','Odpowiedz na dopytanie na głos albo wpisz odpowiedź.')}
+      <div class="row" style="margin-top:10px"><button onclick="otcSimSubmitFollowup()">${idx+1<total?'Zatwierdź i następne dopytanie':'Zatwierdź i pokaż wynik'}</button></div>
+    </div>`;
+  window.scrollTo({top:0,behavior:'smooth'});
+  otcSimStartTimer(60,()=>{if(OTC_SIM760.phase==='followup')otcSimSubmitFollowup()});
+}
+function otcSimSubmitFollowup(){
+  if(OTC_SIM760.phase!=='followup')return;
+  if(OTC_VOICE760.listening)stopOtcVoice();
+  otcSimStopTimer();
+  const ta=document.getElementById('otcSimVoiceText');
+  OTC_SIM760.answers.push(ta?ta.value.trim():'');
+  OTC_SIM760.followupIdx++;
+  if(OTC_SIM760.followupIdx<OTC_SIM760.followups.length)otcSimRenderFollowup();
+  else otcSimFinish();
+}
+function otcSimFinish(){
+  OTC_SIM760.phase='done';otcSimStopTimer();
+  const card=OTC_SIM760.card;
+  const combined=OTC_SIM760.answers.join(' ');
+  const analysis=otcAnalyze760(card,combined);
+  const seconds=Math.max(1,Math.round((Date.now()-OTC_SIM760.startedAt)/1000));
+  const pass=analysis.score>=68;
+  try{
+    const key='udt_otc_sim_history_v1';
+    const hist=JSON.parse(localStorage.getItem(key)||'[]');
+    hist.push({date:new Date().toISOString(),n:card.n,score:analysis.score,pass,seconds});
+    localStorage.setItem(key,JSON.stringify(hist.slice(-20)));
+  }catch(e){}
+  const panel=document.getElementById('otcPanel');
+  panel.innerHTML=`
+    <div class="toolbar"><div><span class="pill">🎓 WYNIK SYMULACJI KOMISJI</span></div>
+    <button class="secondary" onclick="showOtcCards()">← Lista kart</button></div>
+    <div class="oral-command"><span>${pass?'✅ CZYNNOŚĆ ZALICZONA (TRENINGOWO)':'❌ CZYNNOŚĆ NIEZALICZONA (TRENINGOWO)'}</span>
+      <h2>${escapeHtml(card.title)}</h2>
+      <p class="small">Wynik analizy odpowiedzi i dopytań: <b>${analysis.score}%</b> • czas ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} • próg treningowy 68%. Na prawdziwym egzaminie niezaliczenie tej jednej czynności kończy część praktyczną.</p>
+      ${otcAnalysisHTML760(analysis)}
+      <div class="oral-answer-block"><b>Wykonanie krok po kroku</b>
+        <ol>${card.steps.map((x,i)=>`<li><b>${i+1}.</b> ${escapeHtml(x)}</li>`).join('')}</ol></div>
+      <div class="oral-answer-block trap"><b>⚠️ Typowe błędy</b>
+        <ul>${card.errors.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul></div>
+      <div class="oral-answer-block model"><b>🎙️ Formułka do komisji</b><p>${escapeHtml(card.formula)}</p></div>
+      <div class="oral-status-actions"><span>Samoocena karty:</span>
+        <button onclick="rateCurrentOtc('known')">🟢 Umiem</button>
+        <button class="secondary" onclick="rateCurrentOtc('practice')">🟡 Ćwiczę</button>
+        <button class="danger" onclick="rateCurrentOtc('repeat')">🔴 Do powtórki</button>
+      </div>
+      <p id="otcRated" class="small"></p>
+      <div class="row" style="margin-top:10px">
+        <button onclick="startOtcSimulator()">🎓 Nowa symulacja (losowa czynność)</button>
+        <button class="secondary" onclick="openOtcCard(${card.n})">Przećwicz tę kartę</button>
+        <button class="secondary" onclick="showExamPlan()">📅 Plan do egzaminu</button>
+      </div>
+    </div>`;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function otcSimAbort(){
+  otcSimStopTimer();stopOtcVoice();OTC_SIM760.phase=null;
+  showOtcCards();
+}
+// Zatrzymaj timer i nagrywanie przy wyjściu z panelu OTC.
+const _hideMainPanels760otc=window.hideMainPanels;
+window.hideMainPanels=function(){otcSimStopTimer();if(OTC_VOICE760.listening)stopOtcVoice();_hideMainPanels760otc()};
+const _backToMenu760otc=window.backToMenu;
+window.backToMenu=function(){otcSimStopTimer();if(OTC_VOICE760.listening)stopOtcVoice();_backToMenu760otc()};

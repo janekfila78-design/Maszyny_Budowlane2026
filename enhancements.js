@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.5.0';
+const UDT_VERSION='7.6.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -59,7 +59,7 @@ function enhancedStatsHTML(){
  const vals=Object.values(state.stats),attempts=vals.reduce((a,x)=>a+x.attempts,0),corrects=vals.reduce((a,x)=>a+x.correct,0),seen=vals.filter(x=>x.attempts>0).length;
  const hard=QUESTIONS.filter(q=>(state.stats[q.id]?.attempts||0)>0).sort((a,b)=>smartWeight(b)-smartWeight(a)).slice(0,10);
  const fav=state.favorites.length, notes=Object.keys(state.notes||{}).length,due=srsDueQuestions().length,mastered=QUESTIONS.filter(q=>masteryFor(q)===1).length,weak=weaknessQuestions().length;
- const exams=state.history.filter(h=>h.mode==='simulator'||h.mode==='exam'),passed=exams.filter(h=>h.pct>=75).length,best=exams.length?Math.max(...exams.map(h=>h.pct)):0;
+ const exams=state.history.filter(h=>h.mode==='simulator'||h.mode==='exam'),passed=exams.filter(h=>h.pass!==undefined?h.pass:h.pct>=75).length,best=exams.length?Math.max(...exams.map(h=>h.pct)):0;
  let html=`<div class="pro-stats-head"><div><span class="small">✅ Opanowane</span><b>${mastered}/${QUESTIONS.length}</b><span class="small">pełny poziom opanowania</span></div><div><span class="small">🎯 Symulatory zdane</span><b>${passed}/${exams.length}</b><span class="small">najlepszy wynik ${best}%</span></div></div>`;
  html+=`<div class="row"><div class="stat"><span class="small">Łączne odpowiedzi</span><b>${attempts}</b></div><div class="stat"><span class="small">Skuteczność</span><b>${attempts?Math.round(corrects/attempts*100):0}%</b></div><div class="stat"><span class="small">Przerobione</span><b>${seen}/${QUESTIONS.length}</b></div><div class="stat"><span class="small">Słabości</span><b>${weak}</b></div><div class="stat"><span class="small">⭐ Ulubione</span><b>${fav}</b></div><div class="stat"><span class="small">📝 Notatki</span><b>${notes}</b></div></div>`;
  html+=`<div class="readiness-note recommend"><b>🏆 Status modułu</b><span class="small">Opanowanie ${masteryPercent()}% • ${masteryPercent()>=90?'moduł ukończony — puchar odblokowany':'puchar odblokuje się przy 90% opanowania'}</span></div>`;
@@ -1662,3 +1662,302 @@ window.finish=function(completed=false,skipConfirm=false){
   }
 };
 window.addEventListener('DOMContentLoaded',()=>{ensure740UI()});
+
+// === 7.6.0: tryby działowe + plan do powtórki egzaminu ===
+// Działy = ta sama heurystyczna klasyfikacja co Mentor/gotowość/plan dnia
+// (mentorCategory na treści pytania), więc liczby i skuteczność zgadzają się
+// z tym, co pokazuje Mentor. Działa we wszystkich modułach, bo klasyfikacja
+// nie jest ograniczona do żurawi. Sesje idą przez startNew(), odpowiedzi
+// zapisują się do SRS jak w zwykłej nauce. Treść pytań i postępy bez zmian.
+
+const DEPARTMENTS760=[
+  ['Procedury awaryjne','🚨'],['Pierwsza pomoc','⛑️'],['Hydraulika i smarowanie','💧'],
+  ['Silnik i chłodzenie','🔧'],['Stateczność i podłoże','⚖️'],['Osprzęt i zawiesia','🪝'],
+  ['Energia elektryczna','⚡'],['BHP i organizacja pracy','🦺'],['Podwozie i jazda','🛞'],
+  ['Dokumentacja i dozór','📜'],['Pozostałe','📦']
+];
+
+function departmentStats760(list,stats){
+  const qs=list||QUESTIONS,st=stats||state.stats||{};
+  const map={};
+  DEPARTMENTS760.forEach(([name,icon])=>{map[name]={name,icon,total:0,seen:0,attempts:0,correct:0,wrong:0,pct:null,weakest:false}});
+  qs.forEach(q=>{
+    const d=map[mentorCategory(q.q)]||map['Pozostałe'];
+    d.total++;
+    const x=st[q.id];if(!x||!x.attempts)return;
+    d.seen++;d.attempts+=Number(x.attempts)||0;d.correct+=Number(x.correct)||0;d.wrong+=Number(x.wrong)||0;
+  });
+  const out=DEPARTMENTS760.map(([name])=>map[name]);
+  out.forEach(d=>{d.pct=d.attempts?Math.round(d.correct/d.attempts*100):null});
+  // Najsłabszy dział: ta sama konwencja co Mentor (min. 2 próby,
+  // najniższa skuteczność, przy remisie więcej błędów).
+  const weak=out.filter(d=>d.attempts>=2).sort((a,b)=>a.pct-b.pct||b.wrong-a.wrong||b.attempts-a.attempts)[0];
+  if(weak)weak.weakest=true;
+  return out;
+}
+function departmentQuestions760(name,list){
+  return (list||QUESTIONS).filter(q=>mentorCategory(q.q)===name);
+}
+// Sesja działu: najpierw zaległe/mylone/nowe (waga SRS smartWeight),
+// kolejność w sesji mieszana, jak w obsłudze codziennej.
+function departmentPool760(name,count,list,weightFn){
+  const all=departmentQuestions760(name,list);
+  const n=Math.max(1,Math.min(Number(count)||20,all.length));
+  const w=weightFn||(q=>smartWeight(q));
+  const selected=[...all].sort((a,b)=>w(b)-w(a)).slice(0,n);
+  return shuffle(selected);
+}
+function departmentSessionCounts760(total){
+  if(!total)return [];
+  return [...new Set([10,20,30].map(n=>Math.min(n,total)))];
+}
+
+// --- Plan do powtórki egzaminu ---
+function examPlanMetrics760(){
+  const now=Date.now(),t0=srsStartOfToday();
+  let seen=0,unseen=0,due=0,weak=0,remaining=0;
+  const dueSet=new Set(srsDueQuestions().map(q=>q.id));
+  QUESTIONS.forEach(q=>{
+    const x=state.stats[q.id];
+    const isSeen=!!(x&&x.attempts>0);
+    if(isSeen)seen++;else unseen++;
+    if(dueSet.has(q.id))due++;
+    const isWeak=isWeakQuestion(q);if(isWeak)weak++;
+    if(!isSeen||dueSet.has(q.id)||isWeak)remaining++;
+  });
+  const depts=departmentStats760();
+  const weakest=depts.find(d=>d.weakest)||null;
+  const todayQuestions=state.history.filter(h=>calendarDayKey(new Date(h.date))===calendarDayKey()).reduce((s,h)=>s+(Number(h.count)||0),0);
+  let otc=null;
+  if(activeMachine==='cranes'&&typeof OTC_CARDS!=='undefined'){
+    const s=otcStatsSummary();
+    const todayOtc=OTC_CARDS.filter(c=>(Number(state.stats['otc:cranes:'+c.n]?.lastAttempt)||0)>=t0).length;
+    otc={total:s.total,known:s.known,seen:s.seen,repeat:s.repeat,remaining:Math.max(0,s.total-s.known),today:todayOtc};
+  }
+  return {total:QUESTIONS.length,seen,unseen,due,weak,remaining,weakest,todayQuestions,otc,
+    dailyGoal:Math.max(5,Math.min(200,Number(state.dailyGoal)||25))};
+}
+// Czysta funkcja planu (testowalna): info z examDateInfo(), metryki jak wyżej.
+function examPlan760(info,m){
+  const needsDate=!info||!info.raw||info.days===null||info.days<0;
+  const studyDays=needsDate?null:Math.max(1,info.days);
+  let dailyQuestions,dailyOtc=0;
+  if(needsDate){
+    dailyQuestions=m.dailyGoal;
+    dailyOtc=m.otc?Math.min(3,Math.max(0,m.otc.remaining)):0;
+  }else{
+    dailyQuestions=Math.ceil(m.remaining/studyDays);
+    if(info.days<=1)dailyQuestions=Math.min(dailyQuestions,30); // dzień przed/w dniu: lekka powtórka
+    dailyQuestions=Math.max(m.remaining?10:0,Math.min(80,dailyQuestions));
+    if(m.otc&&m.otc.remaining)dailyOtc=Math.max(1,Math.min(7,Math.ceil(m.otc.remaining/studyDays)));
+  }
+  const focus=[];
+  if(m.due)focus.push(`powtórki SRS (${m.due} zaległych)`);
+  if(m.weak)focus.push(`pytania mylone (${m.weak})`);
+  if(m.weakest)focus.push(`najsłabszy dział: ${m.weakest.name} (${m.weakest.pct}%)`);
+  if(m.unseen)focus.push(`nowe pytania (${m.unseen} nieprzerobionych)`);
+  if(m.otc&&m.otc.remaining)focus.push(`karty OTC (${m.otc.remaining} do opanowania)`);
+  if(!focus.length)focus.push('utrzymanie wyniku: symulator i losowe powtórki');
+  const schedule=[];
+  if(!needsDate){
+    const n=Math.min(studyDays,7);
+    for(let i=0;i<n;i++){
+      schedule.push({offset:i,questions:dailyQuestions,otc:dailyOtc,
+        focus:i===studyDays-1&&info.days<=7?'lekka powtórka i procedury':focus[i%focus.length]});
+    }
+  }
+  return {needsDate,studyDays,dailyQuestions,dailyOtc,focus,schedule,
+    coveragePct:m.total?Math.round(m.seen/m.total*100):0,
+    otcPct:m.otc&&m.otc.total?Math.round(m.otc.known/m.otc.total*100):null,
+    todayQuestionsDone:m.todayQuestions||0,
+    todayOtcDone:m.otc?m.otc.today:0};
+}
+function examPlanPool760(count){
+  const m=examPlanMetrics760();
+  const dueSet=new Set(srsDueQuestions().map(q=>q.id));
+  const score=q=>{
+    let s=smartWeight(q);
+    if(dueSet.has(q.id))s+=50;
+    if(isWeakQuestion(q))s+=40;
+    if(m.weakest&&mentorCategory(q.q)===m.weakest.name)s+=25;
+    if(!(state.stats[q.id]?.attempts>0))s+=15;
+    return s;
+  };
+  const n=Math.max(1,Math.min(Number(count)||20,QUESTIONS.length));
+  return shuffle([...QUESTIONS].sort((a,b)=>score(b)-score(a)).slice(0,n));
+}
+
+// --- UI 7.6.0 ---
+function hide760Panels(){
+  document.getElementById('deptPanel')?.classList.add('hidden');
+  document.getElementById('examPlanPanel')?.classList.add('hidden');
+}
+function ensure760UI(){
+  ensure740UI();
+  const tools=document.getElementById('tools740');
+  if(tools&&!document.getElementById('deptBtn760')){
+    tools.insertAdjacentHTML('beforeend',`
+      <button class="secondary" id="deptBtn760" onclick="showDepartments()">📚 Działy</button>
+      <button class="secondary" id="examPlanBtn760" onclick="showExamPlan()">📅 Plan do egzaminu</button>`);
+  }
+  const app=document.querySelector('.app'),footer=document.querySelector('.footer');
+  if(app&&!document.getElementById('deptPanel')){
+    const el=document.createElement('div');el.id='deptPanel';el.className='card hidden';app.insertBefore(el,footer);
+  }
+  if(app&&!document.getElementById('examPlanPanel')){
+    const el=document.createElement('div');el.id='examPlanPanel';el.className='card hidden';app.insertBefore(el,footer);
+  }
+}
+function deptButtons760(d,idx){
+  const counts=departmentSessionCounts760(d.total);
+  if(!counts.length)return '<span class="small">brak pytań w tym module</span>';
+  return counts.map((n,i)=>`<button class="${i===1||counts.length===1?'':'secondary'} mini-btn" onclick="startDepartment(${idx},${n})">▶ ${n}</button>`).join('');
+}
+function showDepartments(){
+  ensure760UI();hideMainPanels();
+  const panel=document.getElementById('deptPanel');
+  const depts=departmentStats760();
+  const weakest=depts.find(d=>d.weakest);
+  const weakestIdx=weakest?DEPARTMENTS760.findIndex(([n])=>n===weakest.name):-1;
+  panel.innerHTML=`
+    <div class="toolbar"><div><h1>📚 Tryby działowe</h1>
+    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — każdy dział ma własną sesję 10/20/30 pytań. Klasyfikacja ta sama co w Mentorze, więc skuteczność zgadza się z gotowością do egzaminu. Najpierw zaległe, mylone i nowe.</div></div>
+    <button class="secondary" onclick="backToMenu()">Zamknij</button></div>
+    ${weakest?`<div class="dept-weakest-banner">
+      <div><span>🎯 NAJSŁABSZY DZIAŁ</span><b>${weakest.icon} ${escapeHtml(weakest.name)} — ${weakest.pct}%</b>
+      <small>${weakest.total} pytań • przerobione ${weakest.seen} • ${weakest.wrong} błędów w ${weakest.attempts} próbach. Zacznij od niego, reszta działów jest niżej.</small></div>
+      <div class="row">${deptButtons760(weakest,weakestIdx)}</div>
+    </div>`:`<p class="small" style="margin-top:12px">🌱 Za mało odpowiedzi, żeby wskazać najsłabszy dział. Wybierz dowolny dział poniżej — po kilku sesjach aplikacja sama wskaże priorytet.</p>`}
+    <div class="dept-list">${depts.map((d,idx)=>`
+      <div class="dept-row ${d.weakest?'dept-weakest':''}">
+        <div class="dept-main">
+          <b>${d.icon} ${escapeHtml(d.name)}${d.weakest?' <span class="dept-badge">najsłabszy</span>':''}</b>
+          <small>${d.total} pytań • przerobione ${d.seen}/${d.total} • skuteczność ${d.pct===null?'—':d.pct+'%'} • ${d.wrong} błędów</small>
+          <div class="mini-progress"><div style="width:${d.pct||0}%"></div></div>
+        </div>
+        <div class="row dept-actions">${deptButtons760(d,idx)}</div>
+      </div>`).join('')}
+    </div>
+    ${brakeToggleHTML()}`;
+  panel.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function startDepartment(idx,count){
+  const name=(DEPARTMENTS760[idx]||[])[0];if(!name)return;
+  const pool=departmentPool760(name,count);
+  if(!pool.length){showDepartments();return}
+  backToMenu();
+  document.getElementById('mode').value='learn';
+  activeWeaknessSession=false;
+  startNew(pool);
+  setSessionKind740('dept:'+encodeURIComponent(name));
+}
+
+function showExamPlan(){
+  ensure760UI();hideMainPanels();
+  const panel=document.getElementById('examPlanPanel');
+  const info=examDateInfo(),m=examPlanMetrics760(),plan=examPlan760(info,m);
+  const dateLabel=offset=>{
+    const d=new Date();d.setDate(d.getDate()+offset);
+    return offset===0?'Dziś':offset===1?'Jutro':d.toLocaleDateString('pl-PL',{weekday:'short',day:'numeric',month:'short'});
+  };
+  panel.innerHTML=`
+    <div class="toolbar"><div><h1>📅 Plan do powtórki egzaminu</h1>
+    <div class="small">${escapeHtml(MACHINE_META[activeMachine].name)} — pytania i karty OTC rozłożone na dni do terminu, z priorytetem słabości.</div></div>
+    <button class="secondary" onclick="backToMenu()">Zamknij</button></div>
+    ${plan.needsDate?`<div class="dept-weakest-banner">
+      <div><span>📅 TERMIN EGZAMINU</span><b>${info.raw?'Termin '+escapeHtml(info.dateLabel)+' już minął':'Nie ustawiono terminu'}</b>
+      <small>Ustaw datę powtórki, a plan policzy dzienny cel z zaległości, słabości i kart OTC. Bez daty pokazuję cel z ustawień: ${plan.dailyQuestions} pytań/dzień.</small></div>
+      <div class="row"><input type="date" id="examPlanDateInput" value="">
+      <button onclick="saveExamPlanDate()">Zapisz termin</button></div>
+    </div>`:`<div class="dept-weakest-banner">
+      <div><span>📅 TERMIN EGZAMINU</span><b>${escapeHtml(info.dateLabel)} — ${escapeHtml(info.label.toLowerCase())}</b>
+      <small>${escapeHtml(examPhaseText(info))} Dni nauki do terminu: ${plan.studyDays}.</small></div>
+      <div class="row"><input type="date" id="examPlanDateInput" value="${escapeHtml(info.raw)}">
+      <button class="secondary" onclick="saveExamPlanDate()">Zmień termin</button></div>
+    </div>`}
+    <div class="row" style="margin-top:12px">
+      <div class="stat"><span class="small">Cel na dziś: pytania</span><b>${plan.dailyQuestions}</b></div>
+      <div class="stat"><span class="small">Zrobione dziś</span><b>${plan.todayQuestionsDone}</b></div>
+      <div class="stat"><span class="small">Pokrycie bazy</span><b>${m.seen}/${m.total} (${plan.coveragePct}%)</b></div>
+      <div class="stat"><span class="small">Zaległe / mylone / nowe</span><b>${m.due} / ${m.weak} / ${m.unseen}</b></div>
+      ${m.otc?`<div class="stat"><span class="small">Karty OTC na dziś</span><b>${plan.dailyOtc}</b></div>
+      <div class="stat"><span class="small">OTC opanowane</span><b>${m.otc.known}/${m.otc.total} (${plan.otcPct}%)</b></div>`:''}
+    </div>
+    <p class="small" style="margin-top:12px"><b>Priorytety planu:</b> ${plan.focus.map(escapeHtml).join(' → ')}.</p>
+    <div class="row" style="margin-top:8px">
+      <button onclick="startExamPlanSession()">▶ Sesja na dziś (${Math.min(plan.dailyQuestions,50)} pytań)</button>
+      <button class="secondary" onclick="showDepartments()">📚 Działy</button>
+      ${m.otc?'<button class="secondary" onclick="startOtcSimulator()">🎓 Symulator komisji OTC</button><button class="secondary" onclick="showOtcCards()">🏗️ Karty OTC (21)</button>':''}
+    </div>
+    ${plan.schedule.length?`<h2 style="margin-top:16px">Najbliższe dni</h2>
+    <div class="dept-list">${plan.schedule.map(s=>`
+      <div class="dept-row"><div class="dept-main"><b>${dateLabel(s.offset)}</b>
+      <small>${s.questions} pytań${s.otc?` • ${s.otc} ${s.otc===1?'karta':'karty'} OTC`:''} • fokus: ${escapeHtml(s.focus)}</small></div></div>`).join('')}
+    </div>`:''}
+    ${brakeToggleHTML()}`;
+  panel.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function saveExamPlanDate(){
+  const input=document.getElementById('examPlanDateInput');if(!input)return;
+  setExamDate(input.value,activeMachine);
+  if(typeof toastA==='function')toastA(input.value?'Termin egzaminu zapisany':'Termin egzaminu usunięty');
+  showExamPlan();
+}
+function startExamPlanSession(){
+  const plan=examPlan760(examDateInfo(),examPlanMetrics760());
+  const pool=examPlanPool760(Math.min(plan.dailyQuestions,50));
+  if(!pool.length){showExamPlan();return}
+  backToMenu();
+  document.getElementById('mode').value='learn';
+  activeWeaknessSession=false;
+  startNew(pool);
+  setSessionKind740('examplan');
+}
+
+// --- Podsumowanie sesji działu / planu na ekranie wyniku ---
+function appendSessionKindSummary760(kind){
+  const result=document.getElementById('result');if(!result)return;
+  document.getElementById('sessionKindSummary740')?.remove();
+  const answeredCount=answersLog.length;
+  const pct=answeredCount?Math.round(correct/answeredCount*100):0;
+  const el=document.createElement('div');
+  el.id='sessionKindSummary740';el.className='session-kind-summary';
+  if(kind.startsWith('dept:')){
+    const name=decodeURIComponent(kind.slice(5));
+    const d=departmentStats760().find(x=>x.name===name);
+    const idx=DEPARTMENTS760.findIndex(([n])=>n===name);
+    el.innerHTML=`<b>📚 ${escapeHtml(name)}: ${correct}/${answeredCount} (${pct}%)</b>
+      <p class="small">${d?`Cały dział to ${d.total} pytań, przerobione ${d.seen}, skuteczność ${d.pct===null?'—':d.pct+'%'}, błędów ${d.wrong}.`:''} Krótkie sesje z jednego działu szybciej zamykają słabość niż losowy miks.</p>
+      <div class="row"><button onclick="startDepartment(${idx},20)">▶ Jeszcze 20 z tego działu</button>
+      <button class="secondary" onclick="showDepartments()">📚 Wszystkie działy</button></div>`;
+  }else{
+    const plan=examPlan760(examDateInfo(),examPlanMetrics760());
+    el.innerHTML=`<b>📅 Plan do egzaminu: ${correct}/${answeredCount} (${pct}%)</b>
+      <p class="small">Cel na dziś to ${plan.dailyQuestions} pytań${plan.dailyOtc?` i ${plan.dailyOtc} ${plan.dailyOtc===1?'karta':'karty'} OTC`:''}. ${plan.needsDate?'Ustaw termin egzaminu, żeby plan liczył się do konkretnej daty.':'Plan przelicza się sam po każdej sesji.'}</p>
+      <div class="row"><button onclick="showExamPlan()">📅 Zobacz plan</button>
+      ${examPlanMetrics760().otc?'<button class="secondary" onclick="startOtcSimulator()">🎓 Symulator komisji OTC</button>':''}</div>`;
+  }
+  result.insertBefore(el,document.getElementById('reviewBox'));
+}
+
+// --- Integracja z istniejącymi ekranami (łańcuch wrapperów) ---
+const _hideMainPanels760=window.hideMainPanels;
+window.hideMainPanels=function(){_hideMainPanels760();hide760Panels()};
+const _backToMenu760=window.backToMenu;
+window.backToMenu=function(){hide760Panels();_backToMenu760()};
+const _showMachinePicker760=window.showMachinePicker;
+window.showMachinePicker=function(addHistory=true){hide760Panels();_showMachinePicker760(addHistory)};
+const _updateMachineUI760=window.updateMachineUI;
+window.updateMachineUI=function(){_updateMachineUI760();hide760Panels()};
+const _finish760=window.finish;
+window.finish=function(completed=false,skipConfirm=false){
+  const kind=sessionKind740();
+  _finish760(completed,skipConfirm);
+  const result=document.getElementById('result');
+  if(result&&!result.classList.contains('hidden')&&kind&&(kind.startsWith('dept:')||kind==='examplan')){
+    appendSessionKindSummary760(kind);
+  }
+};
+window.addEventListener('DOMContentLoaded',()=>{ensure760UI()});

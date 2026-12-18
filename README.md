@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.5.0 — Karty OTC z wytycznych UDT
+## Wersja bieżąca: 7.6.0 — Działy, symulator komisji OTC, plan do egzaminu
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,
@@ -16,7 +16,12 @@ Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do częś
 - tryb „Obsługa codzienna” — krótkie sesje tylko z pytań o oględziny, czynności przed/w trakcie/po pracy, dziennik i usterki,
 - hamulec frustracji — po 3 błędach z rzędu propozycja przerwy z wyjaśnieniami ostatnich błędów,
 - mapa słabych punktów — najczęściej mylone pytania i sesja „Ćwicz tylko te”,
-- karty OTC — 21 czynności obsługi technicznej codziennej z wytycznych UDT egzaminu praktycznego na żurawie wieżowe i szybkomontujące: losowanie jak komisja, wzorzec krok po kroku, formułka do komisji i samoocena w SRS.
+- karty OTC — 21 czynności obsługi technicznej codziennej z wytycznych UDT egzaminu praktycznego na żurawie wieżowe i szybkomontujące: losowanie jak komisja, wzorzec krok po kroku, formułka do komisji i samoocena w SRS,
+- tryby działowe — każdy dział teorii (ta sama klasyfikacja co Mentor) ma własną sesję 10/20/30 pytań, skuteczność, liczbę błędów i oznaczenie najsłabszego działu; działa we wszystkich modułach,
+- symulator komisji OTC — losowa czynność, timer, odpowiedź bez poprawy, dopytania komisji i wynik na końcu,
+- nagrywanie odpowiedzi ustnej OTC — Web Speech API i analiza kluczowych elementów karty, z ręcznym wpisywaniem jako fallbackiem,
+- plan do powtórki egzaminu — data terminu, dzienny cel pytań i kart OTC rozłożony na dni do egzaminu z priorytetem słabości,
+- symulator egzaminu teoretycznego UDT — 15 losowych pytań, 30 minut, zaliczenie od 11 poprawnych (maks. 4 błędne), bez podpowiedzi w trakcie.
 
 ## Uruchomienie
 Rozpakuj pliki i otwórz `index.html`. Pełne funkcje PWA, aktualizacje i mikrofon najlepiej działają przez HTTPS, np. GitHub Pages.

@@ -134,3 +134,23 @@ body{padding-bottom:92px}.coach-hero{display:grid;grid-template-columns:1fr auto
 #otcPanel .oral-answer-block ul{margin:6px 0 0;padding-left:20px;line-height:1.55}
 #otcPanel .oral-answer-block ol{line-height:1.55}
 @media(max-width:560px){.otc-row{grid-template-columns:34px minmax(0,1fr)}.otc-meta{grid-column:2}}
+
+/* 7.6.0: działy, plan egzaminu, głos OTC */
+.dept-list{display:grid;gap:8px;margin-top:14px}
+.dept-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
+.dept-row.dept-weakest{border-color:color-mix(in srgb,var(--bad) 60%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--bad) 10%,var(--card2)),var(--card2))}
+.dept-main{flex:1;min-width:220px;display:grid;gap:3px}
+.dept-main small{color:var(--muted);line-height:1.4}
+.dept-badge{display:inline-block;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--bad) 25%,var(--card2));border:1px solid color-mix(in srgb,var(--bad) 60%,var(--line));font-size:11px;font-weight:900;vertical-align:middle}
+.dept-actions{margin:0}
+.dept-weakest-banner{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;padding:16px;border:1px solid color-mix(in srgb,var(--accent) 50%,var(--line));border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 12%,var(--card2)),var(--card2))}
+.dept-weakest-banner>div:first-child{display:grid;gap:3px;flex:1;min-width:240px}
+.dept-weakest-banner span{font-size:10px;font-weight:950;letter-spacing:.12em;color:var(--accent)}
+.dept-weakest-banner b{font-size:20px}
+.dept-weakest-banner small{color:var(--muted);line-height:1.45}
+.otc-voice{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
+.otc-voice .row{margin-top:10px}
+.otc-voice audio{width:100%;margin-top:10px}
+button.recording{outline:2px solid var(--bad)}
+.timer-danger{color:var(--bad)}
+@media(max-width:560px){.dept-actions{width:100%}.dept-actions button{flex:1}}
