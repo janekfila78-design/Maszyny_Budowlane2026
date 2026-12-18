@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.2.3';
+const UDT_VERSION='7.3.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -403,7 +403,7 @@ function isCompoundAnswer(text=''){
   return /wszystkie|odpowiedzi? [a-d](?: i|,)|żadna|powyższ/i.test(text);
 }
 
-function teachingExplanation(q){
+function teachingExplanationBase(q){
   const correctIndex=Number(q.correct),correct=stripAnswerMeta(answerText(q,correctIndex));
   const domain=learningDomain(q),label=DOMAIN_LABELS[domain]||DOMAIN_LABELS.definition;
   const stem=questionLead(q),all=`${stem} ${correct}`.toLowerCase();
@@ -466,7 +466,7 @@ function teachingExplanation(q){
   return {domain,label,correct,correctIndex,why,memory};
 }
 
-function answerReason(q,index,data){
+function answerReasonBase(q,index,data){
   const answer=stripAnswerMeta(answerText(q,index));
   if(index===data.correctIndex)return `to właściwa odpowiedź: ${data.why.charAt(0).toLowerCase()}${data.why.slice(1)}`;
   const low=answer.toLowerCase(),correctLow=data.correct.toLowerCase();
@@ -917,6 +917,362 @@ function typedDistractorReason(q,index,d){
   if(type==='operation')return 'nie zapewnia prawidłowych warunków kontroli, właściwej reakcji na wynik albo może doprowadzić do uszkodzenia.';
   if(type==='principle')return 'opisuje inny etap mechanizmu, inny kierunek przepływu energii albo myli przyczynę ze skutkiem.';
   return 'dotyczy innego elementu lub funkcji niż ta opisana w pytaniu.';
+}
+
+window.explanationHTML=function(q,selectedIndex=null,expanded=false){
+  const d=teachingExplanation(q),st=learningStatusFor(q);
+  const alternatives=(q.a||[]).map((answer,i)=>`<li class="${i===d.correctIndex?'goodText':''}"><b>${letter(i)}. ${escapeHtml(clean(answer))}</b><br><span>${i===d.correctIndex?'✅':'❌'} ${escapeHtml(answerReason(q,i,d))}</span></li>`).join('');
+  return `<div class="assistant-head"><span class="assistant-icon">🧠</span><div><b>Wyjaśnienie</b><span class="small">${d.label[0]} ${escapeHtml(d.label[1])}</span></div></div>
+    <div class="assistant-correct"><span>✅ Poprawna odpowiedź</span><b>${letter(d.correctIndex)}. ${escapeHtml(d.correct)}</b></div>
+    <div class="assistant-section assistant-human"><b>💡 Dlaczego?</b><p>${escapeHtml(d.why)}</p></div>
+    <div class="assistant-section memory-tip"><b>🧠 Zapamiętaj</b><p>${escapeHtml(d.memory)}</p></div>
+    ${expanded?`<div class="assistant-section"><b>🔎 Odpowiedzi po kolei</b><ul class="answer-reasons">${alternatives}</ul></div>`:''}
+    ${st}<div class="assistant-actions"><button class="secondary mini-btn" onclick="showExplanation(${q.id},${selectedIndex===null?'null':Number(selectedIndex)},${expanded?'false':'true'})">${expanded?'Zwiń':'🔎 Dlaczego inne są złe?'}</button><button class="secondary mini-btn" onclick="showUnifiedMentor()">🧠 Mentor</button></div>`;
+};
+
+// === 7.3.0: wyjaśnienia z konkretnym powodem odrzucenia każdej odpowiedzi ===
+// Poprzednia warstwa (7.1.0) dawała wszystkim błędnym odpowiedziom tę samą
+// podpowiedź domenową, a wykrywanie negacji łapało „nie” wewnątrz słów
+// (np. „konserwatora”, „nie później”), przez co prawdziwe składniki odpowiedzi
+// złożonych („odpowiedź a i b”) były opisywane jako odwracające zasadę.
+// Ta warstwa porównuje treść konkretnej odpowiedzi z treścią poprawnej:
+// odpowiedzi złożone, liczby i jednostki, osoby/instytucje, dokumenty,
+// terminy, antonimy, kwantyfikatory („zawsze/nigdy/tylko”) oraz odpowiedzi
+// częściowo prawdziwe. Nie zmienia pytań, klucza, SRS ani Mentora.
+
+function exNorm(text=''){return clean(text).toLowerCase().replace(/[„”"']/g,'');}
+function exStrip(text=''){return clean(text).replace(/[.;,:]+$/,'');}
+const EX_STOP=new Set('i oraz lub albo a w we na z ze do od po przed przy dla o u jest są to się nie że który która które tego tej tym jako przez pod nad między podczas'.split(' '));
+function exTokens(text=''){return exNorm(text).replace(/[^a-ząćęłńóśźż0-9%°/]+/g,' ').split(' ').filter(w=>w.length>2&&!EX_STOP.has(w));}
+
+// Odpowiedź złożona: „wszystkie odpowiedzi są poprawne”, „odpowiedź a i c”,
+// „żadna z odpowiedzi”. Zwraca {kind:'all'|'none'|'letters', letters:[...]}.
+function exCompound(text=''){
+  const t=exNorm(text);
+  if(/żadna|wszystkie.*nieprawidł|żaden z/.test(t))return {kind:'none',letters:[]};
+  if(/wszystkie (odpowiedzi|warianty|powyższe)|wszystkie są (poprawne|prawidłowe)/.test(t))return {kind:'all',letters:[]};
+  const m=t.match(/odpowied[źz]i?\s+([a-d](?:\s*(?:i|,|oraz)\s*[a-d])+)/);
+  if(m)return {kind:'letters',letters:[...new Set(m[1].match(/[a-d]/g).map(c=>c.charCodeAt(0)-97))]};
+  return null;
+}
+
+const EX_ROLES=[
+  [/inspektor|organ.{0,20}dozoru|jednostk[aię].{0,20}dozoru|\budt\b|\btdt\b|\bwdt\b/,'inspektor właściwej jednostki dozoru technicznego','bada urządzenie i wydaje decyzje administracyjne'],
+  [/konserwator/,'konserwator','wykonuje konserwację i przeglądy konserwacyjne oraz usuwa usterki'],
+  [/operator|obsługując/,'operator (obsługujący)','obsługuje żuraw i wykonuje oględziny przed rozpoczęciem pracy'],
+  [/eksploatując/,'eksploatujący','odpowiada za eksploatację urządzenia i składa wnioski do organu dozoru'],
+  [/pracodawc/,'pracodawca','organizuje pracę i zapewnia bezpieczne warunki oraz uprawnione osoby'],
+  [/producent/,'producent','określa parametry i zasady eksploatacji w instrukcji urządzenia'],
+  [/serwis/,'serwis producenta','naprawia i reguluje urządzenie, ale nie zastępuje organu dozoru'],
+  [/sygnalist/,'sygnalista','przekazuje operatorowi sygnały dotyczące ruchu ładunku'],
+  [/hakow/,'hakowy','zaczepia i odczepia ładunek oraz dobiera zawiesia do masy ładunku'],
+  [/kierownik budowy|kierownik robót/,'kierownik budowy/robót','nadzoruje organizację robót na budowie'],
+  [/właściciel/,'właściciel urządzenia','posiada urządzenie, co samo w sobie nie daje uprawnień do jego obsługi ani badań']
+];
+function exRole(text=''){const t=exNorm(text);return EX_ROLES.find(([rx])=>rx.test(t))||null;}
+
+const EX_DOCS=[
+  [/dziennik konserwacji/,'dziennik konserwacji','wpisuje się do niego konserwację, przeglądy i usterki'],
+  [/księg[aię] rewizyjn|książk[aię] rewizyjn/,'księga rewizyjna','gromadzi protokoły badań i decyzje organu dozoru'],
+  [/instrukcj[aię] eksploatacji/,'instrukcja eksploatacji','określa zasady obsługi, parametry i granice pracy urządzenia'],
+  [/instrukcj[aię] (stanowiskow|bhp)/,'instrukcja stanowiskowa/BHP','opisuje bezpieczne wykonywanie pracy na stanowisku'],
+  [/protokół|protokołu/,'protokół','potwierdza wykonanie badania lub czynności i jej wynik'],
+  [/decyzj[aię]/,'decyzja administracyjna','zezwala na eksploatację urządzenia albo jej zakazuje'],
+  [/zaświadczeni[ea] kwalifikacyjn/,'zaświadczenie kwalifikacyjne','potwierdza kwalifikacje osoby do obsługi lub konserwacji'],
+  [/deklaracj[aię] zgodności/,'deklaracja zgodności','potwierdza zgodność wyrobu z wymaganiami producenta/przepisów'],
+  [/dziennik budowy/,'dziennik budowy','dokumentuje przebieg robót budowlanych'],
+  [/bioz|plan bezpieczeństwa/,'plan BIOZ','opisuje zagrożenia i środki ochrony na budowie']
+];
+function exDoc(text=''){const t=exNorm(text);return EX_DOCS.find(([rx])=>rx.test(t))||null;}
+
+const EX_ANTONYMS=[
+  ['nie wolno','wolno','zakaz a pozwolenie'],['zabronione','dozwolone','zakaz a pozwolenie'],
+  ['należy','nie należy','obowiązek a jego brak'],['musi','nie musi','obowiązek a jego brak'],
+  ['wymagane','niewymagane','wymóg a brak wymogu'],['dopuszczalne','niedopuszczalne','dopuszczalność'],
+  ['przed rozpoczęciem pracy','po zakończeniu pracy','moment czynności'],
+  ['powyżej','poniżej','strona granicy'],['większa','mniejsza','kierunek porównania'],
+  ['zwiększa','zmniejsza','kierunek zmiany'],['wzrasta','maleje','kierunek zmiany'],
+  ['otwarty','zamknięty','stan elementu'],['włączony','wyłączony','stan urządzenia'],
+  ['podnoszenie','opuszczanie','kierunek ruchu'],['maksymalny','minimalny','rodzaj granicy'],
+  ['największy','najmniejszy','rodzaj granicy'],['zgodnie z ruchem wskazówek zegara','przeciwnie do ruchu wskazówek zegara','kierunek obrotu']
+];
+function exAntonym(answer,correct){
+  const a=exNorm(answer),c=exNorm(correct);
+  const has=(text,phrase)=>new RegExp(`(^|[^a-ząćęłńóśźż])${phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}([^a-ząćęłńóśźż]|$)`).test(text);
+  for(const [x,y,label] of EX_ANTONYMS){
+    if(has(a,x)&&has(c,y)&&!has(c,x))return label;
+    if(has(a,y)&&has(c,x)&&!has(a,x))return label;
+  }
+  return null;
+}
+
+function exNumber(text=''){
+  const m=exNorm(text).replace(',','.').match(/(\d+(?:\.\d+)?)\s*(km\/h|m\/s|kg|cm|mm|m|t|%|°|stopni|dni|dzień|miesi[ąa]c\w*|lat\w*|rok\w*|godzin\w*|minut\w*)?/);
+  if(!m)return null;
+  let value=parseFloat(m[1]);let unit=m[2]||'';
+  if(unit==='t'){value*=1000;unit='kg';}
+  if(unit==='cm'){value/=100;unit='m';}
+  if(unit==='mm'){value/=1000;unit='m';}
+  return {value,unit,raw:m[0].trim()};
+}
+
+function exTimePhrase(text=''){
+  const t=exNorm(text);
+  const m=t.match(/(przed rozpoczęciem pracy|po zakończeniu pracy|każdorazowo|nie rzadziej niż [^,;]+|raz na [^,;]+|co \d+ [^,;]+|codziennie|raz w tygodniu|raz w miesiącu|raz na rok|bezterminowo|na wniosek[^,;]*)/);
+  return m?m[1]:null;
+}
+
+// Kategoria wariantu w pytaniach o dozór — pozwala nazwać pomyłkę wprost.
+function exDozorKind(text=''){
+  const t=exNorm(text);
+  if(/ograniczon|pełny|pełnym|uproszczon/.test(t))return 'formę dozoru';
+  if(/okresow|odbiorcz|doraźn|kontroln/.test(t))return 'rodzaj badania';
+  if(exRole(t))return 'osobę lub instytucję';
+  if(/termin|raz na|co \d|miesi|lat|dni|beztermin/.test(t))return 'termin';
+  if(exDoc(t))return 'dokument';
+  return null;
+}
+
+function teachingExplanation(q){
+  const correctIndex=Number(q.correct),correct=exStrip(answerText(q,correctIndex));
+  const stem=clean(q.q).replace(/[?:.]+$/,''),all=`${stem} ${correct}`.toLowerCase();
+  const compound=exCompound(correct);
+  // Kolejność dziedzin: najpierw konkret (udźwig/wykres/sterowanie), potem ogólne.
+  const domain=
+    /mechanizm (obrotu|jazdy|podnoszenia|zmiany|opuszczania)|zmiana wysięgu|zmiany wysięgu|kinematyk/.test(clean(q.q).toLowerCase())?'mechanisms':
+    /udźwig|wykres|diagram|ogranicznik obciążenia|moment (ustal|wywrac)|stateczno/.test(all)?'load':
+    /dźwigni sterując|sterowani|samopowrotnoś|grupa natężenia pracy|\bgnp\b/.test(all)?'mechanics':
+    learningDomain(q);
+  const label=domain==='mechanisms'?['⚙️','Mechanizmy żurawia']:(DOMAIN_LABELS[domain]||DOMAIN_LABELS.definition);
+  let why='',memory='';
+
+  if(compound&&(compound.kind==='all'||compound.kind==='letters')){
+    const parts=(compound.kind==='all'
+      ? (q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex)
+      : compound.letters).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+    why=`Tu nie wystarczy jeden wariant — poprawny jest komplet: ${parts}. Każdy z nich osobno jest prawdą, ale dopiero razem spełniają całe pytanie.`;
+    memory='Odpowiedź złożona: sprawdź każdy składnik osobno, potem wybierz komplet.';
+  } else if(/zmian[ayę] wysięgu|zmiany wysięgu/.test(all)){
+    why='Wysięg to pozioma odległość od osi obrotu żurawia do pionowej osi haka, czyli promień, na którym pracuje hak. Zmienia go tylko ruch zmieniający ten promień: zmiana kąta położenia wysięgnika (podniesienie wysięgnika skraca wysięg, opuszczenie go wydłuża), a przy wysięgniku poziomym — jazda wodzaka po wysięgniku. Obrót zmienia kierunek, jazda położenie całego żurawia, a podnoszenie haka tylko wysokość ładunku — żaden z tych ruchów nie zmienia wysięgu.';
+    memory='Wysięg = promień haka. Zmienia go kąt wysięgnika albo wodzak, nie obrót, jazda ani hak.';
+  } else if(/^wysięg to/.test(stem.toLowerCase())){
+    why='Wysięg to pozioma odległość od osi obrotu żurawia do środka ciężkości podnoszonego obciążenia (pionowej osi haka). Nie jest to długość wysięgnika — ta jest mierzona wzdłuż wysięgnika — ani wysokość haka nad posadowieniem, bo ta jest odległością pionową.';
+    memory='Wysięg = poziomy promień do ładunku. Długość wysięgnika i wysokość haka to inne wymiary.';
+  } else if(/kleszcz/.test(all)){
+    why='Kleszcze wiatrowe kotwiczą żuraw wieżowy do torowiska, po którym jeździ. Obsługujący używa ich po zakończonej pracy i podczas wiatru przekraczającego wartości dopuszczone w dokumentacji technicznej — nie zawiesza się ich na haku ani nie są narzędziem tylko montera czy konserwatora.';
+    memory='Kleszcze wiatrowe = kotwiczenie żurawia do toru po pracy i przy silnym wietrze.';
+  } else if(/eksploatacja żurawia jest zabroniona|brak decyzji|bez decyzji/.test(all)){
+    why='Bez ważnej decyzji zezwalającej na eksploatację żurawia nie wolno eksploatować — ani do daty z dziennika konserwacji, ani do czasu badania. Decyzję wydaje organ dozoru technicznego i to ona jest warunkiem legalnej pracy.';
+    memory='Brak decyzji UDT = zakaz eksploatacji. Dziennik konserwacji decyzji nie zastępuje.';
+  } else if(/obsług[aię] codzienn/.test(all)&&/usterk|pęknię|niesprawn|stwierdził/.test(all)){
+    why=`Obsługa codzienna ma wykryć usterkę przed pracą, a wykryta niesprawność oznacza stop: żuraw uznaje się za niesprawny i zaprzestaje pracy. Samo zgłoszenie konserwatorowi lub kierownikowi nie pozwala dalej pracować. Prawidłowo: „${correct}”.`;
+    memory='Usterka na obsłudze codziennej = stop pracy, nie „zgłoś i jedź dalej”.';
+  } else if(/samopowrotnoś|dźwigni sterując/.test(all)){
+    why='Samopowrotność dźwigni sterujących oznacza, że po puszczeniu dźwignia sama wraca do położenia zerowego (neutralnego), więc ruch roboczy ustaje. Nie wraca do ostatniego zasterowanego położenia ani do położenia najmniejszej prędkości.';
+    memory='Puść dźwignię → sama wraca do zera → ruch ustaje.';
+  } else if(/mechanizm obrotu/.test(all)&&/obrót|obraca/.test(stem.toLowerCase())){
+    why='Mechanizm obrotu obraca nadwozie żurawia z wysięgnikiem wokół osi obrotu — zmienia kierunek, w którym pracuje hak, ale nie zmienia wysięgu ani wysokości ładunku.';
+    memory='Obrót = kierunek. Wysięg i wysokość zostają bez zmian.';
+  } else if(/grupa natężenia pracy|\bgnp\b/.test(all)){
+    why='Grupa natężenia pracy (GNP) jest miarą intensywności eksploatacji żurawia i określa się ją przez klasę wykorzystania oraz klasę obciążenia — nie przez sam stosunek czasu pracy do postoju ani procent cykli z obciążeniem.';
+    memory='GNP = klasa wykorzystania + klasa obciążenia.';
+  } else if(/zaświadczeni/.test(all)&&/dowodem tożsamości/.test(all)){
+    why='Zaświadczenie kwalifikacyjne jest ważne razem z dowodem tożsamości osoby, której dotyczy — samo zaświadczenie bez dokumentu ze zdjęciem nie potwierdza, kto je okazuje. Nie jest też bezterminowe: ma okres ważności.';
+    memory='Zaświadczenie + dowód tożsamości = ważne. Bez dowodu nie działa.';
+  } else if(/podlegają|podlegających dozorowi/.test(all)&&domain==='dozor'){
+    why=`Rozporządzenie w sprawie rodzajów urządzeń technicznych podlegających dozorowi technicznemu wymienia konkretne grupy urządzeń. W tym pytaniu do tych grup należą: „${correct}”. Pozostałe warianty wymieniają urządzenia spoza tego wykazu albo niepełny zestaw.`;
+    memory=`Pod dozorem z rozporządzenia: ${correct}.`;
+  } else if(/badani[ea] okresow/.test(all)&&/wykonywane przez|przez kogo/.test(stem.toLowerCase())){
+    why='Badania okresowe wykonuje inspektor organu właściwej jednostki dozoru technicznego. Konserwator robi konserwację i przeglądy konserwacyjne, operator obsługuje żuraw, a serwis naprawia — żaden z nich nie zastępuje inspektora przy badaniu okresowym.';
+    memory='Badanie okresowe = inspektor UDT. Konserwator ≠ inspektor.';
+  } else if(/odległoś.{0,40}osi obrotu.{0,50}osi haka/.test(all)){
+    why='Wysięg to pozioma odległość od osi obrotu żurawia do pionowej osi haka. Nie jest to długość wysięgnika ani wysokość podnoszenia.';
+    memory='Oś obrotu → pionowa oś haka = wysięg.';
+  } else if(/badani[ea] okresow/.test(all)&&/pełn/.test(correct.toLowerCase())){
+    why='Badania okresowe są elementem dozoru pełnego: urządzenie jest cyklicznie badane przez inspektora właściwej jednostki dozoru technicznego. Przy dozorze ograniczonym takich badań okresowych się nie wykonuje.';
+    memory='Badania okresowe → dozór pełny → inspektor UDT.';
+  } else if(/badani[ea] odbiorcz/.test(all)){
+    why=`Badanie odbiorcze wykonuje się przed wydaniem pierwszej decyzji zezwalającej na eksploatację — zanim urządzenie ruszy do pracy. Dlatego właściwa odpowiedź to „${correct}”.`;
+    memory='Odbiorcze = przed pierwszą decyzją zezwalającą na eksploatację.';
+  } else if(/doraźn/.test(all)){
+    why=`Badanie doraźne wiąże się ze szczególnym zdarzeniem lub zmianą w urządzeniu (np. wymianą cięgien nośnych, naprawą, zmianą wersji montażowej), a nie ze zwykłym terminem. W tym pytaniu takim przypadkiem jest: „${correct}”.`;
+    memory=`Doraźne = po zdarzeniu lub istotnej zmianie; tutaj: ${correct}.`;
+  } else if(/oględziny|obsług[aię] codzienn|przed rozpoczęciem pracy/.test(all)){
+    why=`Oględziny stanu technicznego wykonuje obsługujący zawsze przed rozpoczęciem pracy — to obsługa codzienna, nie przegląd co tydzień ani konserwacja. Prawidłowo: „${correct}”.`;
+    memory='Oględziny operatora = przed każdą pracą, nie raz na jakiś czas.';
+  } else if(/decyzj.{0,35}(wydaje|zezwalając)/.test(all)){
+    why=`Decyzję administracyjną zezwalającą na eksploatację wydaje właściwy organ dozoru technicznego, nie operator, konserwator ani serwis. Poprawnie: „${correct}”.`;
+    memory='Konserwator przegląda; organ dozoru wydaje decyzję.';
+  } else if(/zaświadczeni/.test(all)&&/przedłuż/.test(all)){
+    why=`Przedłużenie zaświadczenia kwalifikacyjnego wymaga spełnienia warunków z rozporządzenia (m.in. wniosku w terminie i wykonywania czynności w okresie ważności). W tym pytaniu prawidłowe jest: „${correct}”.`;
+    memory='Przedłużenie zaświadczenia: wniosek w terminie + praktyka w okresie ważności.';
+  } else if(/dziennik konserwacji/.test(all)){
+    why=`Dziennik konserwacji to dokument urządzenia: wpisuje się do niego konserwację, przeglądy i usterki, a wpisy potwierdzają osoby uprawnione. W tym pytaniu: „${correct}”.`;
+    memory='Dziennik konserwacji = historia konserwacji i usterek urządzenia.';
+  } else if(/kotw.{0,20}tracon/.test(all)){
+    why='Kotwy tracone są osadzane w fundamencie i pozostają w nim po demontażu żurawia. Stosuje się je więc przy stacjonarnym posadowieniu żurawia.';
+    memory='Kotwa tracona zostaje w fundamencie → montaż stacjonarny.';
+  } else if(/balast|przeciwwag/.test(all)){
+    why=`Balast i przeciwwaga równoważą moment wywracający żuraw — ich dobór zależy od konfiguracji i wysięgnika, nie od widzimisię operatora. Dla warunku z pytania prawidłowe jest: „${correct}”.`;
+    memory=`Balast/przeciwwaga → stateczność; tutaj: ${correct}.`;
+  } else if(/ogranicznik obciążenia/.test(all)){
+    why=`Ogranicznik obciążenia wyłącza ruchy niebezpieczne, gdy moment obciążenia osiągnie granicę z wykresu udźwigu dla danej konfiguracji i wysięgu. W tym pytaniu wynik to: „${correct}”.`;
+    memory=`Konfiguracja + wysięg → granica z wykresu → ${correct}.`;
+  } else if(domain==='load'){
+    why=`Udźwig zależy od konfiguracji żurawia (długość wysięgnika, balast) i wysięgu. Najpierw odczytuje się właściwy wariant z wykresu lub tabeli, a dopiero potem porównuje obciążenie. W tym pytaniu wynik to: „${correct}”.`;
+    memory=`Konfiguracja + wysięg → odczyt udźwigu → ${correct}.`;
+  } else if(/nazywamy|co to jest|oznacza|definicj/.test(stem.toLowerCase())){
+    why=`To pytanie sprawdza definicję pojęcia. „${correct}” jest nazwą dokładnie tego, co opisano w treści pytania — pozostałe warianty nazywają inne pojęcia lub elementy.`;
+    memory=`Definicja: ${stem} → ${correct}.`;
+  } else {
+    // Zachowaj wcześniejsze, sprawdzone reguły dziedzinowe z warstwy 7.1.0,
+    // ale bez powtarzania samego pytania w „Zapamiętaj”.
+    const prev=teachingExplanationBase(q);
+    why=prev.why;memory=prev.memory;
+    if(memory.includes(stem))memory=`${label[1]}: ${correct}.`;
+    if(/^Pytanie brzmi/.test(why))why=`Zasada z tego pytania: „${correct}”. Pozostałe warianty zmieniają jeden element tej zasady — osobę, termin, warunek albo zakres.`;
+  }
+  return {domain,label,correct,correctIndex,why,memory,compound};
+}
+// Reguły dziedzinowe 7.1.0 zachowano jako teachingExplanationBase().
+
+function answerReason(q,index,data){
+  const answer=exStrip(answerText(q,index));
+  const correct=data.correct,correctIndex=data.correctIndex;
+  if(index===correctIndex)return `to właściwa odpowiedź — ${data.why.charAt(0).toLowerCase()}${data.why.slice(1)}`;
+
+  const stem=clean(q.q),stemLow=exNorm(stem);
+  const aLow=exNorm(answer),cLow=exNorm(correct);
+  const compoundCorrect=data.compound||exCompound(correct);
+  const compoundAnswer=exCompound(answer);
+
+  // 1) Poprawna jest odpowiedź złożona: składniki są prawdziwe, lecz niepełne.
+  if(compoundCorrect&&(compoundCorrect.kind==='all'||compoundCorrect.kind==='letters')){
+    const parts=compoundCorrect.kind==='all'
+      ? (q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex)
+      : compoundCorrect.letters;
+    if(parts.includes(index)){
+      const missing=parts.filter(i=>i!==index).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+      return `to prawda, ale tylko część odpowiedzi — brakuje jeszcze: ${missing}. Sam ten wariant nie spełnia całego pytania.`;
+    }
+    return `nie należy do poprawnego kompletu (${parts.map(i=>letter(i)).join(', ')}), więc jako samodzielna odpowiedź jest nieprawidłowa.`;
+  }
+  // 2) Błędna odpowiedź złożona.
+  if(compoundAnswer){
+    if(compoundAnswer.kind==='all')
+      return `odpada: tylko ${letter(correctIndex)} „${correct}” spełnia warunek pytania, pozostałe warianty nie są prawdziwe, więc „wszystkie” nie może być poprawne.`;
+    if(compoundAnswer.kind==='none')
+      return `odpada, ponieważ ${letter(correctIndex)} „${correct}” jest odpowiedzią prawidłową.`;
+    const letters=compoundAnswer.letters;
+    if(letters.includes(correctIndex)){
+      const extra=letters.filter(i=>i!==correctIndex).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+      return `dokłada do poprawnej ${letter(correctIndex)} nieprawidłowy składnik: ${extra}. Zestaw z błędnym elementem odpada w całości.`;
+    }
+    return `pomija poprawną ${letter(correctIndex)} „${correct}”, a wskazane warianty (${letters.map(i=>letter(i)).join(', ')}) nie spełniają warunku pytania.`;
+  }
+  // 3) Liczby: kierunek błędu i jednostka.
+  const na=exNumber(answer),nc=exNumber(correct);
+  if(na&&nc&&(na.unit===nc.unit||!na.unit||!nc.unit)){
+    const unitNote=na.unit&&nc.unit&&na.unit!==nc.unit?` Zwróć też uwagę na jednostkę: tu ${na.raw}, wymagane ${nc.raw}.`:'';
+    if(na.value>nc.value)return `wartość za duża: ${answer} zamiast ${correct}.${/maksymaln|dopuszczaln|udźwig/.test(stemLow)?' Przekroczenie granicy z wykresu grozi przeciążeniem żurawia.':''}${unitNote}`;
+    if(na.value<nc.value)return `wartość za mała: ${answer} zamiast ${correct}.${(/minimaln|odległoś/.test(stemLow)&&na.unit==='m')?' Mniejsza odległość niż wymagana nie zapewnia bezpieczeństwa.':''}${unitNote}`;
+    if(unitNote)return `liczba ta sama, ale inna jednostka:${unitNote} Poprawnie: „${correct}”.`;
+  }
+  // 4) Osoba / instytucja: nazwij rolę błędnego aktora.
+  const roleA=exRole(answer),roleC=exRole(correct);
+  if(roleA&&roleC&&roleA[1]!==roleC[1])
+    return `to rola innej osoby: ${roleA[1]} ${roleA[2]}, ale w tym pytaniu chodzi o: ${roleC[1]}.`;
+  if(roleA&&/kto|przez kogo|wykonywane przez|wydaje|odpowiada/.test(stemLow)&&!roleC)
+    return `${roleA[1].charAt(0).toUpperCase()}${roleA[1].slice(1)} ${roleA[2]} — to nie ta osoba/instytucja, o którą pyta treść. Właściwie: „${correct}”.`;
+  // 5) Dokument.
+  const docA=exDoc(answer),docC=exDoc(correct);
+  if(docA&&docC&&docA[1]!==docC[1])
+    return `inny dokument: ${docA[1]} — ${docA[2]}. Tu wymagany jest: ${docC[1]}.`;
+  // 6) Antonimy i odwrócona zasada.
+  const ant=exAntonym(answer,correct);
+  if(ant)return `odwraca zasadę (${ant}): prawidłowo jest „${correct}”, a ten wariant mówi coś przeciwnego.`;
+  // 7) Kwantyfikatory: za kategoryczna / za wąska odpowiedź.
+  const absolute=/\b(zawsze|nigdy|wyłącznie|tylko|każdy|każda|wszyscy|bez wyjątku)\b/.test(aLow);
+  const conditional=/\b(może|jeżeli|jeśli|gdy|na wniosek|zgodnie z|w zależności|dopuszczalne jest)\b/.test(cLow);
+  if(absolute&&conditional)
+    return `„${answer}” jest za kategoryczne: zasada nie działa zawsze/nigdy, tylko warunkowo — „${correct}”.`;
+  if(conditional&&/\b(zawsze|nigdy|musi|obowiązkowo)\b/.test(cLow))
+    return `„${answer}” jest za miękkie: tu nie ma wyboru ani warunku, obowiązuje „${correct}”.`;
+  if(/\btylko\b/.test(aLow)&&!/\btylko\b/.test(cLow))
+    return `zawęża zasadę słowem „tylko” — poprawna odpowiedź „${correct}” nie ma takiego ograniczenia.`;
+  // 8) Termin / częstotliwość.
+  const timeA=exTimePhrase(answer),timeC=exTimePhrase(correct);
+  if(timeA&&timeC&&timeA!==timeC)
+    return `inny termin: „${timeA}” zamiast „${timeC}”. ${/przed rozpoczęciem/.test(timeC)?'Oględziny/obsługę robi się przed każdą pracą, nie okresowo.':'Na egzaminie termin jest częścią zasady, nie dodatkiem.'}`;
+  if(timeA&&/raz na|co \d|tygodniu|miesi/.test(timeA)&&/przed|każdorazowo|zawsze/.test(cLow))
+    return `to termin okresowy („${timeA}”), a czynność z pytania wykonuje się „${correct}” — częściej i przed pracą.`;
+  // 9) Częściowo prawdziwa: zawiera się w poprawnej albo dokłada warunek.
+  const tokA=new Set(exTokens(answer)),tokC=new Set(exTokens(correct));
+  const shared=[...tokA].filter(w=>tokC.has(w));
+  if(tokA.size>=2&&shared.length===tokA.size&&tokC.size>tokA.size)
+    return `częściowo prawdziwa, ale niepełna: brakuje elementu „${[...tokC].filter(w=>!tokA.has(w)).join(' ')}” z poprawnej odpowiedzi.`;
+  if(tokC.size>=2&&shared.length===tokC.size&&tokA.size>tokC.size)
+    return `dokłada warunek, którego nie ma w zasadzie: „${[...tokA].filter(w=>!tokC.has(w)).join(' ')}”. Poprawnie tylko: „${correct}”.`;
+  if(shared.length>=2&&shared.length>=Math.min(tokA.size,tokC.size)-1){
+    const diffA=[...tokA].filter(w=>!tokC.has(w)),diffC=[...tokC].filter(w=>!tokA.has(w));
+    if(diffA.length&&diffC.length)
+      return `brzmi podobnie, ale zmienia kluczowy element: „${diffA.join(' ')}” zamiast „${diffC.join(' ')}”.`;
+  }
+  // 9b) Mechanizmy żurawia: każdy robi inny ruch.
+  const EX_MECH=[
+    [/mechanizm obrotu/,'mechanizm obrotu obraca nadwozie wokół osi obrotu — zmienia kierunek pracy haka, ale nie zmienia wysięgu ani wysokości ładunku'],
+    [/mechanizm jazdy/,'mechanizm jazdy przesuwa cały żuraw po torze/podłożu — zmienia położenie żurawia, a nie wysięg mierzony od osi obrotu do haka'],
+    [/mechanizm podnoszenia|podnoszenia haka/,'mechanizm podnoszenia podnosi i opuszcza hak z ładunkiem — zmienia wysokość, a nie poziomy promień (wysięg)'],
+    [/zmiany kąta położenia wysięgnika|zmiany wysięgu/,'mechanizm zmiany kąta położenia wysięgnika podnosi/opuszcza wysięgnik, przez co skraca lub wydłuża wysięg'],
+    [/wodzak/,'wodzak jeździ po wysięgniku poziomym i przesuwa hak wzdłuż wysięgnika, zmieniając wysięg'],
+    [/mechanizm opuszczania|opuszczania wysięgnika/,'opuszczanie wysięgnika wydłuża wysięg, a podnoszenie go skraca']
+  ];
+  const mechA=EX_MECH.find(([rx])=>rx.test(aLow)),mechC=EX_MECH.find(([rx])=>rx.test(cLow));
+  if(mechA&&mechC&&mechA!==mechC)
+    return `${mechA[1].charAt(0).toUpperCase()}${mechA[1].slice(1)}. Pytanie wymaga ruchu, który wykonuje: ${mechC[1]}.`;
+  // 10) Znany element maszyny o innej funkcji.
+  const part=machinePartInfo(answer);
+  if(part)return `${part.name.charAt(0).toUpperCase()}${part.name.slice(1)} ${part.fn} — to inna funkcja niż ta, o którą pyta treść.`;
+  // 11) Pytania o dozór: nazwij kategorię pomyłki.
+  if(data.domain==='dozor'){
+    const kindA=exDozorKind(answer),kindC=exDozorKind(correct);
+    if(kindA&&kindC&&kindA!==kindC)
+      return `myli ${kindA} z tym, o co pyta treść (${kindC}). Poprawnie: „${correct}”.`;
+    if(kindA==='formę dozoru')return `inna forma dozoru: „${answer}” nie daje tego, o co pyta treść — właściwa jest forma „${correct}”.`;
+    if(kindA==='rodzaj badania')return `inny rodzaj badania: „${answer}” wykonuje się w innej sytuacji niż opisana. Tu chodzi o: „${correct}”.`;
+  }
+  // 11b) Badania doraźne: termin okresowy albo inne zdarzenie niż wymagane.
+  if(/doraźn/.test(stemLow)){
+    if(/raz na|co \d|tygodniu|miesi|rok/.test(aLow))
+      return `to termin okresowy („${answer}”), a badanie doraźne wykonuje się po konkretnym zdarzeniu lub zmianie — tu: „${correct}”.`;
+    if(/^po /.test(aLow))
+      return `to inne zdarzenie niż to, które w tym pytaniu uruchamia badanie doraźne eksploatacyjne. Wymagane jest: „${correct}”.`;
+  }
+  if(/nie dotyczy/.test(aLow))
+    return `twierdzi, że zagadnienie w ogóle nie występuje („${answer}”), a pytanie wymaga jego definicji/zasady: „${correct}”.`;
+  if(/stosunek|procentowo/.test(aLow)&&/klas[ayę]/.test(cLow))
+    return `podaje sam stosunek/procent, a poprawna definicja opiera się na klasach: „${correct}”.`;
+  // 12) Działania niebezpieczne.
+  if(/przewozi|podnosi.{0,15}osób|przechodzić pod|pozostawić (ładunek|podniesiony)|kontynuować pracę|pracować dalej/.test(aLow))
+    return `to działanie niebezpieczne i niedopuszczalne przy pracy żurawiem. Prawidłowo: „${correct}”.`;
+  // 13) Fallback konkretny: cytuj oba warianty i zasadę dziedzinową.
+  const domainWhy={
+    dozor:'w przepisach liczy się dokładny podmiot, rodzaj badania i termin',
+    documents:'liczy się właściwy dokument i kto go potwierdza',
+    mounting:'liczy się konfiguracja i etap montażu opisany w pytaniu',
+    load:'liczy się zależność konfiguracja → wysięg → dopuszczalne obciążenie',
+    rigging:'liczy się bezpieczne podwieszenie i prowadzenie ładunku',
+    electric:'liczy się usunięcie zagrożenia elektrycznego i wymagana odległość',
+    weather:'granice pracy określa instrukcja urządzenia',
+    hydraulic:'każdy element hydrauliki ma inną rolę: przepływ, sterowanie, odbiornik',
+    safety:'najpierw zagrożenie i zabezpieczenie, potem działanie',
+    operation:'liczą się warunki kontroli i reakcja na nieprawidłowy wynik',
+    earthworks:'liczą się stateczność gruntu, ustawienie maszyny i kolejność robót',
+    mechanics:'element rozpoznaje się po funkcji, nie po samej nazwie',
+    mechanisms:'każdy mechanizm żurawia wykonuje inny ruch: obrót, jazda, podnoszenie albo zmiana wysięgu',
+    definition:'pytanie wymaga dokładnej definicji pojęcia'
+  }[data.domain]||'liczy się dokładne spełnienie warunku z pytania';
+  return `„${answer}” nie spełnia warunku pytania — ${domainWhy}. Właściwie: „${correct}”.`;
 }
 
 window.explanationHTML=function(q,selectedIndex=null,expanded=false){

@@ -1,3 +1,10 @@
+## 7.3.0 — Wyjaśnienia, które tłumaczą, dlaczego inne odpowiedzi są złe
+- Każda błędna odpowiedź ma teraz własny powód odrzucenia wynikający z jej treści: odpowiedź częściowo prawdziwa (składnik odpowiedzi złożonej), zły komplet („wszystkie”/„a i b”), wartość za duża/za mała z jednostką, inna osoba lub instytucja (operator/konserwator/inspektor UDT/hakowy/sygnalista), inny dokument, inny termin, odwrócona zasada, odpowiedź za kategoryczna („zawsze/nigdy”) albo za wąska („tylko”).
+- Naprawiono fałszywe „odwraca warunek”: wykrywanie negacji łapało „nie” wewnątrz słów (np. „konserwatora”), a prawdziwe składniki odpowiedzi złożonych były opisywane jako błędne.
+- Pytania o mechanizmy żurawia nie są już kategorią „Montaż”: nowa kategoria „Mechanizmy żurawia” (np. pyt. 658 — zmiana wysięgu przez kąt wysięgnika/wodzaka, a obrót, jazda i podnoszenie haka wysięgu nie zmieniają).
+- Dodano reguły szczegółowe m.in. dla wysięgu, kleszczy wiatrowych, GNP, samopowrotności dźwigni, oględzin przed pracą, usterki na obsłudze codziennej, braku decyzji UDT i zaświadczenia z dowodem tożsamości.
+- Treść pytań, poprawne odpowiedzi, SRS i Mentor bez zmian.
+
 ## 7.2.3 — Rysunek do pytania 294
 - Pyt. 294 („rysunek w żurawiach z wyświetlaczem"): dodany brakujący rysunek (skala ogranicznika obciążenia 0–120%). Odpowiedź „wskazania ogranicznika obciążenia" jest poprawna.
 - Pyt. 443 potwierdzone: RYS 3.
