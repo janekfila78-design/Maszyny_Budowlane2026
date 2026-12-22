@@ -1,3 +1,8 @@
+## 7.6.2 — Wyjaśnienia dopasowane do treści pytania
+- Klasyfikacja działu wyjaśnienia oparta na treści pytania (nie na błędnych odpowiedziach) — koniec wyjaśnień o podwieszaniu ładunku przy pytaniach o mechanizmy, klin odłamu czy gaszenie pożaru.
+- Nowa warstwa konkretnych wyjaśnień tematycznych: mechanizmy i zabezpieczenia żurawia (m.in. zerwanie liny wodzącej — pyt. 352), diagram udźwigu z odejmowaniem osprzętu, zawiesia i kąt cięgien (max 120°), wiatr i pozycja wolnowiatrowa, podnoszenie osób, praca kolizyjna, pierwsza pomoc i AED, linie elektroenergetyczne, klin odłamu i wykopy, ROPS/FOPS, dokumenty (IBWR/BIOZ/instrukcja), układy maszyn ziemnych i technologia robót.
+- Szablony działów odwołują się do konkretnego pytania zamiast ogólnych formułek.
+
 ## 7.6.1 — Naprawy po teście przeglądarkowym + mała pula działu
 - Symulator egzaminu i przycisk „Zakończ” działają bez okien potwierdzenia, które potrafiły blokować kliknięcie. Tryb „Egzamin” w Nowej sesji ABC to ten sam symulator UDT: 15 pytań, 30 minut, zaliczenie od 11/15, bez podpowiedzi w trakcie.
 - Centralna obsługa ekranów: zamknięcie wyboru modułu wraca na Start (koniec pustego ekranu), ekrany nie doklejają się pod spodem, widok startuje od góry, a dolna nawigacja podświetla aktualny ekran (Start/Baza/Nauka/Postęp/Więcej) i nie zasłania przycisków sesji.

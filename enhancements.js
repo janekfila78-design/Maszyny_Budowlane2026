@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.6.1';
+const UDT_VERSION='7.6.2';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -400,19 +400,24 @@ window.explanationHTML=function(q,selectedIndex=null,expanded=false){
 // Ta warstwa celowo zastępuje wcześniejsze, szerokie szablony. Nie wymusza
 // „zasady działania” ani „przykładu” tam, gdzie pytanie dotyczy prawa,
 // dokumentów, montażu, wykresu udźwigu lub definicji.
+// 7.6.2: klasyfikacja po treści PYTANIA, nie po odpowiedziach — wcześniej
+// jedno słowo w błędnym wariancie (np. „lina”, „olej”, „ładunek”) wrzucało
+// pytanie do złego działu i doklejało wyjaśnienie o czym innym (pyt. 352).
 const LEARNING_DOMAINS=[
-  ['dozor',/doz[oó]r|\budt\b|\btdt\b|\bwdt\b|badani[ea] (?:okres|odbior|doraź)|decyzj|zaświadczeni.{0,25}kwalifik|konserwator|dziennik konserw|rozporządzeni|ustaw[ayę]|inspektor/i],
-  ['documents',/instrukcj|dokument|dziennik|księg|protok[oó]ł|bioz|stanowisk|pisemnie|świadectw|deklaracj/i],
-  ['mounting',/montaż|demontaż|kotw|fundament|balast|przeciwwag|podwozi|wież[ayę]|wysięgnik|klatkowan|stacjonarn|szybkomont/i],
-  ['load',/udźwig|wykres|tabel[ai]|wysięg|moment (?:ustal|wywrac)|obciążeni|masa ładunku|ciężar|stateczno/i],
-  ['rigging',/zawiesi|hak|cięgn|lin[ayę]|łańcuch|kąt rozwarcia|dźwigni|trawers|sygnalist|ładun/i],
-  ['electric',/energetycz|elektrycz|napięci|poraż|prąd|akumulator|alternator|rozrusznik/i],
-  ['weather',/wiatr|burz|temperatur|oblodz|widoczno|atmosfer/i],
-  ['hydraulic',/hydraul|pompa|siłownik|rozdzielacz|zawór|ciśnieni|olej/i],
-  ['safety',/bezpiecz|zagroż|wypad|awari|zabron|nie wolno|pożar|pierwsz.{0,10}pomoc|poszkod|stref[ayę]|kolizyj/i],
-  ['operation',/obsług|eksploat|kontrol|sprawd|przegląd|uruchom|wyłącz|smar|filtr|paliw|chłodz|opon|gąsien/i],
-  ['earthworks',/wykop|nasyp|skarp|klin odłamu|urobek|grunt|zagęszcz|plantow|profilow|zasyp/i],
-  ['mechanics',/przekład|zwolnic|mechanizm|hamul|silnik|sworzeń|tulej|łożysk|sprzęgł|koło zębate/i]
+  ['mechanisms',/mechanizm (obrotu|jazdy|podnoszenia|wodzenia|zmiany|opuszczania)|wodzak|zerwan\w* liny|przelinowani/i],
+  ['earthworks',/klin odłamu|wykop|nasyp|skarp|urobek|zagęszcz|plantow|profilow|zasyp|humus|niwelacj|odwodnieni|kąt stoku/i],
+  ['safety',/pierwsz\w* pomoc|poszkodowan|\baed\b|defibrylator|krwawieni|oparzeni|kręgosłup|pożar|gaśnic|środk\w+ gaśnicz|wypadek przy pracy|\brops\b|\bfops\b/i],
+  ['electric',/lini\w+ (elektro)?energetyczn|napięci\w* znamionow|porażeni|przewodów|stref\w+ niebezpieczn\w+ pod/i],
+  ['dozor',/doz[oó]r|\budt\b|badani[ea] (?:okres|odbior|doraź)|decyzj\w* zezwalając|zaświadczeni\w* kwalifikacyjn|dziennik konserwacji|rozporządzeni/i],
+  ['load',/diagram\w* udźwigu|wykres\w* udźwigu|tabel\w* udźwigu|udźwig|ogranicznik obciążenia|moment (?:ustal|wywrac|obciążenia)|statecznoś/i],
+  ['rigging',/zawiesi|hakow|podwieszeni|kąt rozwarcia|cięgn|trawers|chwytnik/i],
+  ['mounting',/montaż|demontaż|kotw|fundament|balast|przeciwwag|klatkowani|stacjonarn|szybkomont|kleszcze wiatrowe/i],
+  ['weather',/wiatr|burz|wyładowani\w* atmosferyczn|oblodzeni|wolnowiatrow/i],
+  ['documents',/instrukcj|\bibwr\b|\bbioz\b|dziennik|księg|protokół|deklaracj|tabliczk\w* znamionow/i],
+  ['hydraulic',/hydraul|rozdzielacz|siłownik|zawór (przelew|bezpieczeństwa|zwrotny)/i],
+  ['mechanics',/przekład|zwolnic|hamul|silnik|sworzeń|tulej|łożysk|sprzęgł|rozrząd|akumulator|alternator|rozrusznik|chłodnic/i],
+  ['operation',/obsług\w* (codzienn|techniczn)|oględzin|przed rozpoczęciem pracy|usterk|niesprawn|odmówi\w* (podjęcia|uruchomienia)|smarowani|poziom oleju/i],
+  ['safety',/zabronion|nie wolno|niedopuszczaln|stref\w+ (pracy|niebezpieczn)|osób nieupoważnionych/i]
 ];
 
 const DOMAIN_LABELS={
@@ -420,12 +425,15 @@ const DOMAIN_LABELS={
   load:['📈','Udźwig i stateczność'],rigging:['🪝','Ładunek i zawiesia'],electric:['⚡','Elektryka'],
   weather:['🌬️','Warunki pracy'],hydraulic:['💧','Hydraulika'],safety:['🦺','Bezpieczeństwo'],
   operation:['🔍','Obsługa i kontrola'],earthworks:['⛏️','Roboty ziemne'],mechanics:['⚙️','Budowa maszyny'],
-  definition:['📖','Pojęcie i definicja']
+  definition:['📖','Pojęcie i definicja'],mechanisms:['⚙️','Mechanizmy żurawia']
 };
 
 function learningDomain(q){
-  const text=`${clean(q.q)} ${(q.a||[]).map(clean).join(' ')}`;
-  return (LEARNING_DOMAINS.find(([,rx])=>rx.test(text))||['definition'])[0];
+  const stem=clean(q.q);
+  const hit=LEARNING_DOMAINS.find(([,rx])=>rx.test(stem));
+  if(hit)return hit[0];
+  const correct=clean(answerText(q,Number(q.correct)));
+  return (LEARNING_DOMAINS.find(([,rx])=>rx.test(correct))||['definition'])[0];
 }
 
 function stripAnswerMeta(text=''){
@@ -451,7 +459,7 @@ function teachingExplanationBase(q){
     why='Wysięg to pozioma odległość od osi obrotu żurawia do pionowej osi haka. Nie jest to długość wysięgnika ani wysokość podnoszenia.';
     memory='Oś obrotu → pionowa oś haka = wysięg.';
   } else if(/nazywamy|co to jest|oznacza|to jest:|to:/.test(stem.toLowerCase())){
-    why=`To pytanie sprawdza definicję pojęcia. „${correct}” jest nazwą dokładnie tego, co opisano w treści pytania.`;
+    why=`Pytanie „${stem}” sprawdza definicję: „${correct}” jest dokładnie tym, co opisano w treści — pozostałe warianty nazywają inne pojęcia, elementy albo czynności.`;
     memory=`Definicja: ${stem} → ${correct}.`;
   } else if(domain==='dozor'){
     if(/badani[ea] okresow/.test(all)&&/pełn/.test(correct.toLowerCase())){why='Badania okresowe są elementem dozoru pełnego. W tej formie dozoru urządzenie jest cyklicznie badane przez właściwą jednostkę dozoru technicznego.';memory='Badania okresowe → dozór pełny.';}
@@ -464,13 +472,13 @@ function teachingExplanationBase(q){
     else if(/balast|przeciwwag/.test(all)){why=`Balast lub przeciwwaga równoważy moment wywracający żuraw. W warunku z pytania prawidłowy skutek albo sposób zastosowania to: „${correct}”.`;memory=`Balast/przeciwwaga → stateczność; tutaj: ${correct}.`;}
     else {why=`Pytanie dotyczy konkretnej konfiguracji albo etapu montażu żurawia. Dla opisanego przypadku właściwe jest: „${correct}”.`;memory=`Montaż: ${stem} → ${correct}.`;}
   } else if(domain==='load'){
-    why=`Udźwig zależy od konfiguracji żurawia i wysięgu. Najpierw odczytuje się właściwy wariant z wykresu lub tabeli, a dopiero potem porównuje obciążenie. W tym pytaniu wynik to: „${correct}”.`;
-    memory=`Konfiguracja + wysięg → odczyt udźwigu → ${correct}.`;
+    why=`Udźwig zależy od konfiguracji żurawia (długość wysięgnika, balast, olinowanie) i wysięgu. Najpierw ustal konfigurację z treści pytania, potem znajdź w diagramie/tabeli wartość dla podanego wysięgu; masę zawiesia lub trawersy odejmij od odczytu. Dla danych z pytania wynik to: „${correct}”.`;
+    memory=`Konfiguracja → wysięg → odczyt → minus osprzęt = ${correct}.`;
   } else if(domain==='rigging'){
-    why=`Dobór sposobu podwieszenia zależy od masy, środka ciężkości, punktów zaczepienia i dopuszczalnego obciążenia zawiesia. Dla sytuacji z pytania prawidłowe jest: „${correct}”.`;
+    why=`Zawiesie i sposób podwieszenia dobiera się do masy ładunku, środka ciężkości, punktów zaczepienia i kąta cięgien, bez przekraczania dopuszczalnego obciążenia roboczego. Dla sytuacji z pytania prawidłowe jest: „${correct}”.`;
     memory=`Ładunek: masa + środek ciężkości + punkty zaczepienia → ${correct}.`;
   } else if(domain==='documents'){
-    why=`Pytanie sprawdza, w jakim dokumencie znajduje się informacja albo kto ma ją potwierdzić. Właściwe źródło lub czynność to: „${correct}”.`;
+    why=`Pytanie „${stem}” sprawdza dokument lub osobę odpowiedzialną za potwierdzenie. Instrukcja określa zasady, dziennik konserwacji historię usterek, a księga rewizyjna protokoły i decyzje. Właściwie: „${correct}”.`;
     memory=`Dokumentacja: ${stem} → ${correct}.`;
   } else if(domain==='electric'){
     why=`Przy urządzeniach i liniach elektrycznych liczy się zapobieganie dotknięciu oraz przeskokowi łuku. Dla warunku z pytania prawidłowa zasada brzmi: „${correct}”.`;
@@ -482,7 +490,7 @@ function teachingExplanationBase(q){
     why=`W hydraulice pompa wytwarza przepływ, zawory nim sterują, a siłownik lub silnik hydrauliczny zamienia energię oleju na ruch. W tym pytaniu właściwe jest: „${correct}”.`;
     memory=`Pompa → sterowanie → odbiornik; tutaj: ${correct}.`;
   } else if(domain==='safety'){
-    why=`Poprawna odpowiedź usuwa lub ogranicza bezpośrednie zagrożenie przed wykonaniem dalszej czynności. W opisanej sytuacji należy: „${correct}”.`;
+    why=`W sytuacji z pytania („${stem}”) najpierw usuwa się zagrożenie i zabezpiecza ludzi oraz maszynę, a dopiero potem działa dalej. Dlatego prawidłowe jest: „${correct}”.`;
     memory=`Najpierw zagrożenie i zabezpieczenie, potem działanie → ${correct}.`;
   } else if(domain==='operation'){
     why=`Obsługa ma wykryć usterkę przed pracą albo zapobiec jej pogłębianiu. Dla elementu i warunku z pytania prawidłowa czynność to: „${correct}”.`;
@@ -1086,13 +1094,224 @@ function exDozorKind(text=''){
   return null;
 }
 
+// 7.6.2: konkretne wyjaśnienia tematyczne. Reguła działa tylko, gdy treść
+// pytania naprawdę dotyczy tematu; wyjaśnienie nazywa mechanizm/zagrożenie
+// i łączy je z poprawną odpowiedzią, zamiast doklejać szablon działu.
+function specificExplanation(q,correct){
+  const stem=clean(q.q),t=`${stem} ${correct}`.toLowerCase(),s=stem.toLowerCase();
+  const R=(why,memory)=>({why,memory});
+  // --- Żuraw: mechanizmy i zabezpieczenia ---
+  if(/zerwan\w* liny/.test(s))return R(
+    `Zabezpieczenie przed skutkami zerwania liny wodzącej należy do mechanizmu wodzenia, bo to on przesuwa wózek (wodzak) po wysięgniku. Po zerwaniu liny wózek mógłby ruszyć niekontrolowanie pod wpływem obciążenia — zabezpieczenie ma ten ruch zatrzymać. Mechanizmy obrotu, jazdy i podnoszenia wykonują inne ruchy, więc ich zabezpieczenia nie chronią przed ucieczką wózka. Prawidłowo: „${correct}”.`,
+    'Zerwanie liny wodzącej → ucieczka wózka → zabezpieczenie w mechanizmie wodzenia.');
+  if(/mechanizm wodzenia|wodzak/.test(s))return R(
+    `Mechanizm wodzenia przesuwa wózek z hakiem wzdłuż wysięgnika poziomego, czyli zmienia wysięg. Nie podnosi ładunku (to mechanizm podnoszenia), nie obraca nadwozia i nie przesuwa całego żurawia. Dla tego pytania prawidłowe jest: „${correct}”.`,
+    'Wodzenie = wózek po wysięgniku = zmiana wysięgu.');
+  if(/mechanizm podnoszenia/.test(s))return R(
+    `Mechanizm podnoszenia nawija i odwija linę nośną na bęben, więc podnosi i opuszcza hak z ładunkiem — zmienia wysokość, a nie wysięg ani kierunek pracy. Prawidłowo: „${correct}”.`,
+    'Podnoszenie = hak góra/dół. Wysięg zostaje bez zmian.');
+  if(/mechanizm jazdy/.test(s))return R(
+    `Mechanizm jazdy przesuwa cały żuraw po torze lub podłożu. Zmienia położenie żurawia względem ładunku, ale nie jest mechanizmem obrotu, podnoszenia ani wodzenia. Prawidłowo: „${correct}”.`,
+    'Jazda = cały żuraw zmienia miejsce.');
+  if(/łącznik krańcowy|wyłącznik krańcowy|ogranicznik (ruchu|położenia)/.test(s))return R(
+    `Łącznik krańcowy wyłącza napęd mechanizmu, zanim element ruchomy dojdzie do skrajnego położenia (np. zblocze do wysięgnika albo wózek do końca wysięgnika). Chroni przed uderzeniem i uszkodzeniem konstrukcji, ale nie zastępuje ogranicznika obciążenia. Prawidłowo: „${correct}”.`,
+    'Krańcowy = stop przed końcem zakresu ruchu.');
+  if(/blokada zerowa/.test(s))return R(
+    `Blokada zerowa chroni przed niezamierzonym uruchomieniem mechanizmu po powrocie napięcia: po zaniku zasilania sterowanie wraca do położenia zerowego i ruch nie ruszy sam, dopóki operator świadomie nie zasteruje. Prawidłowo: „${correct}”.`,
+    'Blokada zerowa: powrót napięcia ≠ samoczynny ruch.');
+  if(/antykolizyjn|kolizyjn/.test(s))return R(
+    `System antykolizyjny wykrywa zbliżanie się żurawi (lub żurawia do przeszkody) i ogranicza albo zatrzymuje ruchy grożące kolizją. Nie zwiększa udźwigu i nie zastępuje instrukcji pracy kolizyjnej ani obserwacji operatora. Prawidłowo: „${correct}”.`,
+    'Antykolizja = wykryj zbliżenie → ogranicz ruch.');
+  if(/przycisk.*stop|zatrzymani\w+ awaryjn/.test(s))return R(
+    `Przycisk STOP awaryjnie zatrzymuje mechanizmy w sytuacji zagrożenia. To nie jest zwykłe wyłączenie robocze — po użyciu trzeba ustalić przyczynę i dopiero świadomie przywrócić sterowanie. Prawidłowo: „${correct}”.`,
+    'STOP = awaryjny stop mechanizmów, potem przyczyna.');
+  if(/hamul/.test(s))return R(
+    `Hamulec mechanizmu utrzymuje element ruchomy w miejscu i zatrzymuje go po wyłączeniu napędu — przy podnoszeniu trzyma ładunek, przy obrocie zapobiega niekontrolowanemu obracaniu się nadwozia. Luzowanie hamulca bez potrzeby (np. przy wietrze) grozi niekontrolowanym ruchem. Prawidłowo: „${correct}”.`,
+    'Hamulec trzyma ruch po wyłączeniu napędu.');
+  if(/przelinowani/.test(s))return R(
+    `Sposób przelinowania (liczba cięgien liny nośnej) zmienia przełożenie zblocza: więcej cięgien to większa siła udźwigu, ale mniejsza prędkość podnoszenia haka. Mniej cięgien — szybciej, ale słabiej. Na rysunku porównaj liczbę lin podtrzymujących zblocze. Prawidłowo: „${correct}”.`,
+    'Więcej cięgien = mocniej i wolniej. Mniej = szybciej i słabiej.');
+  if(/\blin[ayę]\b|\bliny\b|\bliną\b/.test(s)&&/żuraw|hak|zblocze|bęben|podnoszeni/.test(t))return R(
+    `Lina nośna przenosi obciążenie z haka na bęben mechanizmu podnoszenia. Jej stan (pęknięte druty, korozja, odkształcenia, zużycie) decyduje o bezpieczeństwie — uszkodzona lina nie nadaje się do dalszej pracy, a wymiana cięgien nośnych wymaga badania doraźnego. Prawidłowo: „${correct}”.`,
+    'Lina nośna = droga obciążenia hak → bęben. Uszkodzenie = stop.');
+  if(/zblocze|hak\b/.test(s))return R(
+    `Zblocze hakowe prowadzi linę nośną i przenosi obciążenie na hak. Hak musi mieć sprawne zabezpieczenie gardzieli, żeby zawiesie nie wypadło przy poluzowaniu. Prawidłowo: „${correct}”.`,
+    'Zblocze prowadzi linę, hak trzyma zawiesie — gardziel zabezpieczona.');
+  if(/zawiesi/.test(s))return R(
+    `Zawiesie dobiera się do masy ładunku, środka ciężkości, punktów zaczepienia i kąta rozwarcia cięgien — im większy kąt, tym większe obciążenie każdego cięgna przy tej samej masie. Maksymalny dopuszczalny kąt rozwarcia cięgien to 120°, a dopuszczalne obciążenie robocze (DOR) zawiesia nie może być przekroczone, a uszkodzone zawiesie wycofuje się z użycia. Prawidłowo: „${correct}”.`,
+    'Zawiesie: masa + środek ciężkości + kąt cięgien ≤ DOR.');
+  if(/gest|sygnał\w* (ręczny|wykonywany)|sygnalist/.test(s))return R(
+    `Gesty sygnalisty mają jedno, ustalone znaczenie, żeby operator nie zgadywał poleceń przy ładunku, którego sam nie widzi. Sygnał STOP obowiązuje zawsze i od każdej osoby. Prawidłowo: „${correct}”.`,
+    'Gest sygnalisty = jedno znaczenie. STOP zawsze obowiązuje.');
+  if(/wiatr|burz|wolnowiatrow/.test(s))return R(
+    `Wiatr działa na wysięgnik i ładunek jak żagiel: zwiększa moment wywracający i utrudnia kontrolę nad ładunkiem. Granicę pracy określa producent w instrukcji (ładunki wielkogabarytowe przemieszcza się tylko do 10 m/s); po jej przekroczeniu pracę się przerywa, a żuraw ustawia w pozycji wolnowiatrowej (obrót zwolniony, wysięgnik ustawia się z wiatrem). Prawidłowo: „${correct}”.`,
+    'Wiatr ponad limit producenta = stop pracy + pozycja wolnowiatrowa.');
+  if(/diagram|wykres|tabel/.test(s)&&/udźwig|ładunk|mas[ayę]/.test(s))return R(
+    `Z diagramu udźwigu czyta się w kolejności: konfiguracja żurawia (długość wysięgnika, balast, liczba cięgien) → wysięg → dopuszczalna masa dla tego wysięgu. Jeśli pytanie podaje masę zawiesia, trawersy lub zblocza, odejmij ją od odczytanej wartości — tyle wolno podnieść netto. Nie wolno interpolować „na oko” poza tabelę ani brać wartości dla krótszego wysięgu. Dla danych z pytania wynik to: „${correct}”.`,
+    'Diagram: konfiguracja → wysięg → masa. Bez zgadywania poza tabelę.');
+  // --- Pierwsza pomoc i pożar ---
+  if(/\baed\b|defibrylator/.test(s))return R(
+    `AED stosuje się przy nagłym zatrzymaniu krążenia: poszkodowany nie reaguje i nie oddycha prawidłowo. Urządzenie samo analizuje rytm serca i podpowiada głosowo, czy wykonać wyładowanie — ratownik nie decyduje o tym sam. Prawidłowo: „${correct}”.`,
+    'AED: brak reakcji + brak prawidłowego oddechu → włącz i słuchaj poleceń.');
+  if(/kręgosłup/.test(s))return R(
+    `Przy podejrzeniu urazu kręgosłupa poszkodowanego się nie rusza i nie sadza — niepotrzebny ruch może uszkodzić rdzeń kręgowy. Wyjątkiem jest bezpośrednie zagrożenie życia (np. pożar) albo konieczność resuscytacji. Prawidłowo: „${correct}”.`,
+    'Podejrzenie kręgosłupa = nie ruszaj, czekaj na służby.');
+  if(/krwawieni|krwotok/.test(s))return R(
+    `Silne krwawienie tamuje się przede wszystkim bezpośrednim uciskiem na ranę. Opaska uciskowa to rozwiązanie przy krwotoku z kończyny, którego nie da się opanować uciskiem. Prawidłowo: „${correct}”.`,
+    'Krwotok: najpierw ucisk bezpośredni na ranę.');
+  if(/oparzeni/.test(s))return R(
+    `Oparzone miejsce schładza się chłodną (nie lodowatą) wodą przez kilkanaście minut i nie zrywa przyklejonej odzieży ani pęcherzy. Nie smaruje się oparzenia tłuszczem ani maściami przed oceną medyczną. Prawidłowo: „${correct}”.`,
+    'Oparzenie: chłodna woda 10–20 min, nie zrywaj odzieży.');
+  if(/porażon|porażeni/.test(s))return R(
+    `Osoby porażonej prądem nie dotyka się, dopóki źródło prądu nie zostanie odłączone — ratownik stałby się kolejną ofiarą. Po odłączeniu sprawdza się przytomność i oddech, wzywa pomoc i w razie potrzeby rozpoczyna resuscytację. Prawidłowo: „${correct}”.`,
+    'Porażenie: najpierw odłącz prąd, potem ratuj.');
+  if(/pierwsz\w* pomoc|poszkodowan|resuscytacj|oddech|tętno/.test(s))return R(
+    `W pierwszej pomocy liczy się kolejność: bezpieczeństwo ratownika → ocena przytomności i oddechu → wezwanie pomocy (112) → czynności ratujące życie. Nie wykonuje się czynności, które mogą pogorszyć stan poszkodowanego. Prawidłowo: „${correct}”.`,
+    'Pierwsza pomoc: bezpieczeństwo → oddech → 112 → ratowanie.');
+  if(/gaśnic|środk\w+ gaśnicz|gaszeni|pożar/.test(s))return R(
+    `Środek gaśniczy dobiera się do rodzaju pożaru: woda nie nadaje się do urządzeń pod napięciem ani cieczy palnych, proszek i CO₂ stosuje się m.in. przy instalacjach elektrycznych. Przed gaszeniem maszyny zatrzymuje się silnik i ewakuuje ludzi. Prawidłowo: „${correct}”.`,
+    'Gaśnica dobrana do pożaru; woda nigdy na prąd i ciecze palne.');
+  // --- Linie energetyczne, wykopy, stateczność ---
+  if(/lini\w+ (elektro)?energetyczn|napięci\w* znamionow/.test(s))return R(
+    `Bezpieczna odległość od napowietrznej linii elektroenergetycznej rośnie wraz z napięciem znamionowym linii, bo łuk elektryczny może przeskoczyć bez dotknięcia przewodu. Odległość mierzy się od skrajnych przewodów do najbliższej części maszyny lub ładunku. Dla napięcia z pytania prawidłowe jest: „${correct}”.`,
+    'Wyższe napięcie linii = większa wymagana odległość.');
+  if(/klin\w* odłamu/.test(s))return R(
+    `Klin odłamu to bryła gruntu przy ścianie wykopu, która może się oderwać i zsunąć do wykopu. Jego zasięg zależy od głębokości wykopu i kategorii gruntu — maszyna i składowany urobek muszą stać poza tym zasięgiem, z wymaganym zapasem. Prawidłowo: „${correct}”.`,
+    'Klin odłamu: głębokość + kategoria gruntu → strefa zakazu przy krawędzi.');
+  if(/wykop|skarp|kąt stoku/.test(s))return R(
+    `Przy wykopie decydują: głębokość, kategoria gruntu, nachylenie skarpy i odległość maszyny oraz urobku od krawędzi. Zbyt stroma skarpa albo obciążenie przy krawędzi grożą osunięciem gruntu i zasypaniem. Prawidłowo: „${correct}”.`,
+    'Wykop: grunt + głębokość + odległość od krawędzi.');
+  if(/\brops\b/.test(s))return R(
+    `ROPS to konstrukcja ochronna kabiny, która przy przewróceniu maszyny zachowuje przestrzeń przeżycia operatora. Działa tylko z zapiętym pasem bezpieczeństwa i sprawną, nieuszkodzoną ramą — pęknięta lub wygięta rama wymaga wymiany, nie prostowania. Prawidłowo: „${correct}”.`,
+    'ROPS + pas = przestrzeń przeżycia przy przewróceniu.');
+  if(/\bfops\b/.test(s))return R(
+    `FOPS to konstrukcja chroniąca operatora przed spadającymi przedmiotami (np. kamieniami, elementami konstrukcji). Nie zastępuje ROPS przy przewróceniu maszyny — to dwie różne ochrony. Prawidłowo: „${correct}”.`,
+    'FOPS = spadające przedmioty. ROPS = przewrócenie.');
+  if(/statecznoś|przewróceni|utrat\w+ stateczności/.test(s))return R(
+    `Stateczność maszyny zależy od położenia środka ciężkości względem podpór/kół: wysoko uniesiony ładunek, praca na pochyłości, skręt z ładunkiem i miękkie podłoże przesuwają środek ciężkości ku granicy wywrócenia. Prawidłowo: „${correct}”.`,
+    'Środek ciężkości poza podporą = przewrócenie.');
+  // --- Dokumenty, uprawnienia, obsługa ---
+  if(/\bibwr\b/.test(s))return R(
+    `IBWR to Instrukcja Bezpiecznego Wykonywania Robót — dokument dla konkretnych robót, z zagrożeniami i zasadami ich wykonywania. Operator ma się z nią zapoznać przed pracą, zwłaszcza w pasie drogowym i przy instalacjach. Prawidłowo: „${correct}”.`,
+    'IBWR = Instrukcja Bezpiecznego Wykonywania Robót.');
+  if(/\bbioz\b/.test(s))return R(
+    `Plan BIOZ (bezpieczeństwa i ochrony zdrowia) opisuje zagrożenia na budowie i środki ochrony. Osoby pracujące na budowie mają się z nim zapoznać przed rozpoczęciem robót. Prawidłowo: „${correct}”.`,
+    'BIOZ = plan bezpieczeństwa i ochrony zdrowia na budowie.');
+  if(/instrukcj\w* (obsługi|eksploatacji)/.test(s))return R(
+    `Instrukcja obsługi i eksploatacji producenta określa parametry maszyny, zakres obsług, granice pracy i zasady BHP dla tego konkretnego modelu. To ona rozstrzyga, gdy ogólna zasada nie wystarcza. Prawidłowo: „${correct}”.`,
+    'Instrukcja producenta = parametry i granice tej maszyny.');
+  if(/uprawnieni|zaświadczeni\w* kwalifikacyjn/.test(s))return R(
+    `Uprawnienia operatora dotyczą konkretnej maszyny/urządzenia i zakresu z zaświadczenia kwalifikacyjnego — nie przenoszą się automatycznie na inne typy maszyn ani na poruszanie się po drogach publicznych. Prawidłowo: „${correct}”.`,
+    'Uprawnienia = konkretna maszyna i zakres z zaświadczenia.');
+  if(/obsług\w* codzienn|oględzin|przed rozpoczęciem pracy/.test(s))return R(
+    `Obsługa codzienna i oględziny przed pracą mają wykryć usterkę, zanim maszyna ruszy do roboty. Stwierdzona niesprawność oznacza wstrzymanie pracy i zgłoszenie, a nie „dokończę zmianę i zgłoszę”. Prawidłowo: „${correct}”.`,
+    'Oględziny przed pracą; usterka = stop i zgłoszenie.');
+  if(/odmówi\w*|niesprawn|usterk/.test(s))return R(
+    `Operator ma obowiązek odmówić pracy maszyną niesprawną albo w warunkach zagrażających bezpieczeństwu i zgłosić to przełożonemu. Kontynuowanie pracy „mimo usterki” przenosi ryzyko na operatora i osoby w zasięgu maszyny. Prawidłowo: „${correct}”.`,
+    'Niesprawna maszyna = odmowa pracy + zgłoszenie.');
+  // --- Układy maszyn ziemnych ---
+  if(/rozdzielacz/.test(s))return R(
+    `Rozdzielacz hydrauliczny kieruje olej z pompy do wybranego odbiornika (siłownika lub silnika hydraulicznego) i decyduje o kierunku ruchu. Sam nie wytwarza ciśnienia — ciśnienie rośnie, gdy przepływ napotyka opór obciążenia. Prawidłowo: „${correct}”.`,
+    'Rozdzielacz kieruje olejem; pompa daje przepływ.');
+  if(/siłownik|silnik\w* hydrauliczn/.test(s))return R(
+    `Siłownik hydrauliczny zamienia ciśnienie oleju na ruch prostoliniowy, a silnik hydrauliczny — na ruch obrotowy. To odbiorniki układu: energię daje pompa, kierunek ustawia rozdzielacz. Prawidłowo: „${correct}”.`,
+    'Siłownik = ruch prosty. Silnik hydrauliczny = obrót.');
+  if(/pompa hydrauliczn|układ\w* hydrauliczn/.test(s))return R(
+    `W układzie hydraulicznym pompa wytwarza przepływ oleju, rozdzielacz nim steruje, a siłownik lub silnik hydrauliczny wykonuje pracę. Ciśnienie pojawia się dopiero pod obciążeniem, a zawór przelewowy ogranicza je do bezpiecznej wartości. Prawidłowo: „${correct}”.`,
+    'Pompa → rozdzielacz → odbiornik; zawór przelewowy pilnuje ciśnienia.');
+  if(/olej|smarowani|filtr/.test(s))return R(
+    `Olej i filtry decydują o smarowaniu i czystości układu: zły poziom, zła lepkość albo zapchany filtr przyspieszają zużycie i mogą uszkodzić pompę lub silnik. Poziom sprawdza się w warunkach podanych przez producenta, a zużyte oleje i filtry oddaje jako odpady niebezpieczne. Prawidłowo: „${correct}”.`,
+    'Olej: poziom + lepkość + czysty filtr = smarowanie bez awarii.');
+  if(/silnik\w* spalinow|rozrząd|chłodzeni|chłodnic/.test(s))return R(
+    `Silnik spalinowy potrzebuje paliwa, powietrza, smarowania i chłodzenia. Układ rozrządu steruje napełnianiem cylindrów, a układ chłodzenia odprowadza ciepło — przegrzanie lub brak smarowania szybko kończą się uszkodzeniem. Prawidłowo: „${correct}”.`,
+    'Silnik: paliwo + powietrze + smarowanie + chłodzenie.');
+  if(/przekładni|zwolnic|moment\w* obrotow/.test(s))return R(
+    `Przekładnia zmienia prędkość obrotową i moment: zwolnienie obrotów zwiększa moment na kołach/gąsienicach, a przyspieszenie go zmniejsza. Przekładnia hydrokinetyczna przenosi napęd przez olej i płynnie dopasowuje moment do obciążenia. Prawidłowo: „${correct}”.`,
+    'Wolniej na wyjściu = większy moment.');
+  if(/akumulator|alternator|rozrusznik|instalacj\w* elektryczn/.test(s))return R(
+    `Akumulator magazynuje energię i zasila rozrusznik, rozrusznik obraca silnikiem przy uruchamianiu, a alternator po uruchomieniu zasila instalację i ładuje akumulator. Pomylenie tych ról to typowa pułapka. Prawidłowo: „${correct}”.`,
+    'Akumulator magazynuje, rozrusznik kręci, alternator ładuje.');
+  if(/opon|gąsienic|układ\w* jezdn/.test(s))return R(
+    `Stan ogumienia/gąsienic wpływa na stateczność, sterowność i nacisk na podłoże. Nierówne ciśnienie w oponach przechyla maszynę i pogarsza stateczność, a uszkodzenie zagrażające bezpieczeństwu oznacza przerwanie pracy. Prawidłowo: „${correct}”.`,
+    'Opony/gąsienice = stateczność i sterowność maszyny.');
+  // --- Technologia robót ziemnych ---
+  if(/humus/.test(s))return R(
+    `Zdejmowanie humusu (warstwy urodzajnej gleby) to etap robót przygotowawczych: humus zdejmuje się i składuje osobno, żeby nie mieszać go z gruntem budowlanym i móc go później wykorzystać. Prawidłowo: „${correct}”.`,
+    'Humus zdejmujemy najpierw i składujemy osobno.');
+  if(/niwelacj|plantowani|profilowani/.test(s))return R(
+    `Niwelacja i plantowanie polegają na wyrównaniu terenu do projektowanych rzędnych i spadków, długimi płynnymi przejściami i kontrolą poziomu. Celem jest płaska, przewidywalna powierzchnia, a nie samo „przegarnięcie” gruntu. Prawidłowo: „${correct}”.`,
+    'Niwelacja = rzędne i spadki pod kontrolą, nie na oko.');
+  if(/zagęszczani/.test(s))return R(
+    `Zagęszczanie gruntu usuwa pustki powietrzne i zwiększa nośność podłoża. Wykonuje się je warstwami o grubości dobranej do sprzętu i rodzaju gruntu — jedna gruba warstwa nie zagęści się równomiernie. Prawidłowo: „${correct}”.`,
+    'Zagęszczanie warstwami = nośne podłoże.');
+  if(/odwodnieni|wody gruntowej/.test(s))return R(
+    `Odwodnienie obniża poziom wody gruntowej (np. studniami depresyjnymi lub igłofiltrami), żeby wykop nie zalewał się i skarpy zachowały stateczność. Prawidłowo: „${correct}”.`,
+    'Odwodnienie = suchy, stateczny wykop.');
+  if(/urobek|załadun|składowani\w* urobku/.test(s))return R(
+    `Urobek składuje się poza strefą klina odłamu i w bezpiecznej odległości od krawędzi wykopu, żeby jego ciężar nie obciążał skarpy. Przy załadunku nie przechodzi się łyżką nad kabiną pojazdu ani nad ludźmi. Prawidłowo: „${correct}”.`,
+    'Urobek daleko od krawędzi; łyżka nigdy nad ludźmi i kabiną.');
+  if(/piktogram|znak\w* (bezpieczeństwa|ostrzegawcz)|tablic\w* informacyjn/.test(s))return R(
+    `Piktogram/znak bezpieczeństwa przekazuje jedną, ustaloną informację: zakaz, nakaz, ostrzeżenie albo informację ratunkową. Kolor i kształt znaku podpowiadają jego rodzaj, ale znaczenie jest konkretne. Prawidłowo: „${correct}”.`,
+    'Piktogram = jedno ustalone znaczenie.');
+  if(/sygnał ręczny/.test(s))return R(
+    `Sygnały ręczne przy maszynach mają ustalone znaczenie, żeby operator i osoba kierująca rozumieli się bez słów, także w hałasie. Sygnał STOP obowiązuje zawsze. Prawidłowo: „${correct}”.`,
+    'Sygnał ręczny = jedno znaczenie. STOP zawsze.');
+
+  if(/przenosić osoby|podnoszeni\w+ (osób|ludzi)|kosz\w* (do|dla) (podnoszenia|przewozu) osób/.test(s))return R(
+    `Żurawiem co do zasady nie przenosi się osób. Podnoszenie ludzi w koszu jest dopuszczalne tylko wyjątkowo — po uzgodnieniu i badaniu przez organ dozoru oraz gdy nie ma innego bezpiecznego dostępu do miejsca pracy. Sam zapas udźwigu takiego podnoszenia nie legalizuje. Prawidłowo: „${correct}”.`,
+    'Osoby na żurawiu: zakaz; wyjątek tylko z uzgodnieniem i badaniem UDT.');
+  if(/kolizyjn/.test(s)&&!/antykolizyjn/.test(s))return R(
+    `Przy kolizyjnej pracy żurawi obowiązuje instrukcja pracy w warunkach kolizyjnych: określa strefy pracy i pierwszeństwo, a operator zapoznaje się z nią przed rozpoczęciem pracy. Bez ustalonego pierwszeństwa dwa wysięgniki mogą wejść w tę samą przestrzeń. Prawidłowo: „${correct}”.`,
+    'Praca kolizyjna → instrukcja kolizyjna i pierwszeństwo ustalone z góry.');
+  if(/dwa lub więcej żurawi|jednocześnie.*żuraw|współprac\w+ żurawi/.test(s))return R(
+    `Wspólne podnoszenie ładunku przez dwa lub więcej żurawi to operacja szczególnego ryzyka: wymaga projektu/planu podnoszenia, koordynacji ruchów i nadzoru, a nie improwizacji operatorów. Prawidłowo: „${correct}”.`,
+    'Dwa żurawie, jeden ładunek = plan i koordynacja, nie improwizacja.');
+  if(/sztukowani\w+ lin|łączeni\w+ lin nośnych/.test(s))return R(
+    `Lin nośnych żurawia nie sztukuje się prowizorycznie — połączenie zmienia wytrzymałość liny w nieprzewidywalny sposób. Uszkodzoną linę wymienia się na nową, zgodną z dokumentacją. Prawidłowo: „${correct}”.`,
+    'Liny nośnej nie sztukujemy — wymiana na nową.');
+  if(/zużyci\w+ haka|zapadk|gardziel/.test(s))return R(
+    `Hak sprawdza się pod kątem zużycia gardzieli, pęknięć i sprawności zapadki zabezpieczającej zawiesie przed wypadnięciem. Graniczne parametry zużycia określa producent — po ich przekroczeniu hak wycofuje się z pracy. Prawidłowo: „${correct}”.`,
+    'Hak: gardziel + zapadka + granice zużycia producenta.');
+  if(/kontrol\w+ wzrokow|oględzin\w* (cięgien|lin|zawiesi)/.test(s))return R(
+    `Kontrola wzrokowa cięgien, lin i urządzeń chwytających przed pracą ma wykryć pęknięte druty, korozję i odkształcenia, zanim ładunek zawiśnie na uszkodzonym elemencie. Prawidłowo: „${correct}”.`,
+    'Przed pracą: wzrokowa kontrola lin i zawiesi.');
+  if(/rysunek|obraz|przedstawion/.test(s)&&/prędkość|parametr/.test(s))return R(
+    `Parametr odczytuje się z rysunku/tabeli dla dokładnie tej konfiguracji, którą podaje pytanie (np. olinowanie pojedyncze czy podwójne, długość wysięgnika). Zmiana konfiguracji zmienia wartość — nie przenoś wyniku z innego wariantu. Prawidłowo: „${correct}”.`,
+    'Rysunek: najpierw konfiguracja, potem odczyt parametru.');
+  if(/odpowiedzialn\w+ za bezpieczną eksploatację|odpowiada za bezpieczną/.test(s))return R(
+    `Za bezpieczną eksploatację urządzenia odpowiada bezpośrednio obsługujący: to on wykonuje oględziny, pracuje zgodnie z instrukcją i przerywa pracę przy zagrożeniu. Prawidłowo: „${correct}”.`,
+    'Bezpieczna eksploatacja = odpowiedzialność obsługującego.');
+  if(/wchodzeni\w+ i schodzeni|zasada .trzypunktow/.test(s))return R(
+    `Na maszynę wchodzi się i schodzi twarzą do maszyny, utrzymując trzy punkty podparcia (dwie ręce i noga albo dwie nogi i ręka). Nie skacze się z maszyny — większość urazów przy obsłudze to upadki z wysokości kabiny. Prawidłowo: „${correct}”.`,
+    'Wchodzenie: twarzą do maszyny, trzy punkty podparcia, bez skoków.');
+  if(/magazynowani\w+ maszyny|przechowywani\w+ maszyny/.test(s))return R(
+    `Przy dłuższym magazynowaniu maszynę zabezpiecza się przed korozją i odciąża ogumienie/elementy sprężyste, żeby nie odkształciły się pod stałym obciążeniem. Prawidłowo: „${correct}”.`,
+    'Magazynowanie: odciąż koła, zabezpiecz przed korozją.');
+  if(/sorbent/.test(s))return R(
+    `Sorbenty to materiały pochłaniające ciecze (np. rozlany olej lub paliwo), żeby zanieczyszczenie nie dostało się do gruntu i wody. Zużyty sorbent traktuje się jak odpad niebezpieczny. Prawidłowo: „${correct}”.`,
+    'Sorbent pochłania rozlany olej; zużyty = odpad niebezpieczny.');
+  if(/odzyskała przytomność|ofiara wypadku/.test(s))return R(
+    `Osoba po wypadku, nawet jeśli odzyskała przytomność, może mieć urazy wewnętrzne lub wstrząs o opóźnionych objawach. Nie pozwala się jej odejść — namawia się do pozostania i wzywa pomoc medyczną. Prawidłowo: „${correct}”.`,
+    'Po wypadku: zostań i czekaj na pomoc, nawet po odzyskaniu przytomności.');
+  if(/odzież o intensywnej widzialności|kamizelk/.test(s))return R(
+    `Przy robotach w pasie drogowym odzież o intensywnej widzialności ma sprawić, że kierowcy widzą pracownika z daleka; klasa odzieży rośnie wraz z prędkością i natężeniem ruchu. Prawidłowo: „${correct}”.`,
+    'Droga szybsza = wyższa klasa widzialności odzieży.');
+  if(/osprzęt\w* (wymienn|robocz)/.test(s))return R(
+    `Wymienny osprzęt roboczy wolno stosować tylko, gdy producent maszyny dopuścił go do tej maszyny — niedopuszczony osprzęt zmienia stateczność i obciążenia konstrukcji. Prawidłowo: „${correct}”.`,
+    'Osprzęt tylko dopuszczony przez producenta maszyny.');
+  if(/grunt\w* kategorii|kategorii gruntu|spulchnieni/.test(s))return R(
+    `Kategoria gruntu określa trudność odspajania: grunty lekkie (kategoria I) kopie się bez spulchniania, twardsze wymagają spulchnienia lub innego osprzętu. Prawidłowo: „${correct}”.`,
+    'Wyższa kategoria gruntu = trudniejsze odspajanie.');
+  return null;
+}
+
 function teachingExplanation(q){
   const correctIndex=Number(q.correct),correct=exStrip(answerText(q,correctIndex));
   const stem=clean(q.q).replace(/[?:.]+$/,''),all=`${stem} ${correct}`.toLowerCase();
   const compound=exCompound(correct);
   // Kolejność dziedzin: najpierw konkret (udźwig/wykres/sterowanie), potem ogólne.
   const domain=
-    /mechanizm (obrotu|jazdy|podnoszenia|zmiany|opuszczania)|zmiana wysięgu|zmiany wysięgu|kinematyk/.test(clean(q.q).toLowerCase())?'mechanisms':
+    /mechanizm (obrotu|jazdy|podnoszenia|wodzenia|zmiany|opuszczania)|wodzak|zerwan\w* liny|zmiana wysięgu|zmiany wysięgu|kinematyk/.test(clean(q.q).toLowerCase())?'mechanisms':
     /udźwig|wykres|diagram|ogranicznik obciążenia|moment (ustal|wywrac)|stateczno/.test(all)?'load':
     /dźwigni sterując|sterowani|samopowrotnoś|grupa natężenia pracy|\bgnp\b/.test(all)?'mechanics':
     learningDomain(q);
@@ -1177,13 +1396,15 @@ function teachingExplanation(q){
   } else if(/nazywamy|co to jest|oznacza|definicj/.test(stem.toLowerCase())){
     why=`To pytanie sprawdza definicję pojęcia. „${correct}” jest nazwą dokładnie tego, co opisano w treści pytania — pozostałe warianty nazywają inne pojęcia lub elementy.`;
     memory=`Definicja: ${stem} → ${correct}.`;
+  } else if(specificExplanation(q,correct)){
+    const sp=specificExplanation(q,correct);why=sp.why;memory=sp.memory;
   } else {
     // Zachowaj wcześniejsze, sprawdzone reguły dziedzinowe z warstwy 7.1.0,
     // ale bez powtarzania samego pytania w „Zapamiętaj”.
     const prev=teachingExplanationBase(q);
     why=prev.why;memory=prev.memory;
     if(memory.includes(stem))memory=`${label[1]}: ${correct}.`;
-    if(/^Pytanie brzmi/.test(why))why=`Zasada z tego pytania: „${correct}”. Pozostałe warianty zmieniają jeden element tej zasady — osobę, termin, warunek albo zakres.`;
+    if(/^Pytanie brzmi/.test(why))why=`Odpowiedź na pytanie „${stem}” brzmi: „${correct}”. Zapamiętaj to jako jedną zasadę — pozostałe warianty zmieniają jej kluczowy element: osobę, termin, warunek albo zakres.`;
   }
   return {domain,label,correct,correctIndex,why,memory,compound};
 }
@@ -1277,7 +1498,7 @@ function answerReason(q,index,data){
     [/mechanizm jazdy/,'mechanizm jazdy przesuwa cały żuraw po torze/podłożu — zmienia położenie żurawia, a nie wysięg mierzony od osi obrotu do haka'],
     [/mechanizm podnoszenia|podnoszenia haka/,'mechanizm podnoszenia podnosi i opuszcza hak z ładunkiem — zmienia wysokość, a nie poziomy promień (wysięg)'],
     [/zmiany kąta położenia wysięgnika|zmiany wysięgu/,'mechanizm zmiany kąta położenia wysięgnika podnosi/opuszcza wysięgnik, przez co skraca lub wydłuża wysięg'],
-    [/wodzak/,'wodzak jeździ po wysięgniku poziomym i przesuwa hak wzdłuż wysięgnika, zmieniając wysięg'],
+    [/wodzeni|wodzak/,'mechanizm wodzenia przesuwa wózek z hakiem po wysięgniku poziomym, zmieniając wysięg — to on odpowiada za ruch wózka i zabezpieczenie przed skutkami zerwania liny wodzącej'],
     [/mechanizm opuszczania|opuszczania wysięgnika/,'opuszczanie wysięgnika wydłuża wysięg, a podnoszenie go skraca']
   ];
   const mechA=EX_MECH.find(([rx])=>rx.test(aLow)),mechC=EX_MECH.find(([rx])=>rx.test(cLow));
