@@ -1,3 +1,15 @@
+## 7.7.0 — Centrum PRO: maksymalna warstwa nauki
+- Nowy ekran „🚀 Centrum PRO” na Starcie: pokrycie bazy, skuteczność, opanowanie, symulatory, cel dnia i seria w jednym miejscu.
+- Szybkie sesje: Mikro 5, Sprint 10, powtórki SRS, naprawa błędów, nowe 15, słabości, rysunki, ulubione+notatki, przed snem, maraton 50, ostatnie błędy i symulator UDT; plan sesji na 5/15/30/60 minut z mieszanką SRS + błędów + nowych.
+- Misje na dziś, prognoza powtórek SRS na 7 dni, mapa działów od najsłabszego z sesją działu jednym stuknięciem oraz lista gotowości egzaminacyjnej.
+- Fiszki bez ABC (odpowiedź w głowie/na głos, odsłonięcie, Umiem/Jeszcze nie, przejście do ABC) — bez psucia statystyk ABC.
+- Pewność odpowiedzi w sesji (Pewny / Waham się / Strzał) z kalibracją skuteczności i dziennikiem ostatnich błędów.
+- Wyszukiwarka PRO: pytania, odpowiedzi i notatki, filtr działu, sortowanie po skuteczności/błędach.
+- Pomodoro 25/15/5 z powiadomieniami, blokada wygaszania ekranu, czytanie pytania na głos, skróty klawiaturowe 1–4/A–D, Enter, F, R.
+- Dostępność: rozmiar czcionki, wyższy kontrast, mniej animacji, wibracja/dźwięk po odpowiedzi, widoczny fokus.
+- Kopie: eksport/import WSZYSTKICH modułów jednym plikiem, migawki bezpieczeństwa (ostatnie 3, automatyczna przed importem), statystyki CSV, notatki Markdown i drukowana ściąga słabości (30 pytań).
+- Treść pytań, poprawne odpowiedzi, model SRS i zapisane postępy bez zmian; nowe dane PRO zapisują się osobno w state.super.
+
 ## 7.6.3 — Baza pytań: filtr „W trakcie” i pełna lista
 - W filtrze statusu Bazy dodano brakującą opcję „W trakcie” (żółta kropka, status `learning`) — zgodnie z legendą: opanowane, w trakcie, trudne, nieprzerobione.
 - Lista Bazy nie ucina już wyników do pierwszych 300: pokazuje porcje po 100 z licznikiem „Pokazano X z Y” oraz przyciskami „Pokaż więcej” i „Pokaż wszystkie”, więc da się dojść do każdego pytania (np. wszystkich 949 żurawiowych).

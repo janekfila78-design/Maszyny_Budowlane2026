@@ -165,3 +165,29 @@ body{padding-bottom:124px}
 .bottom-nav .nav-main.active{opacity:1;background:var(--accent);color:#111}
 .oral-status-badge.new{background:color-mix(in srgb,var(--muted) 18%,var(--card2));color:var(--muted)}
 @media(min-width:900px){body{padding-bottom:14px}#quiz{padding-bottom:0}}
+
+/* 7.7.0 Centrum PRO */
+.super-home-btn{width:100%;margin:10px 0;padding:16px;border-radius:18px;font-size:1.15rem;font-weight:800;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;border:0;box-shadow:0 10px 30px rgba(37,99,235,.35)}
+.super-home-btn small{display:block;font-size:.82rem;font-weight:600;opacity:.92;margin-top:4px}
+.super-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.super-hero>div{background:rgba(124,58,237,.14);border:1px solid rgba(124,58,237,.35);border-radius:16px;padding:12px}
+.super-hero span,.super-hero small{display:block;opacity:.82}.super-hero b{font-size:1.7rem}
+.super-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0 18px}
+.super-grid button{min-height:64px;text-align:left}.super-grid small{display:block;opacity:.85;font-weight:500;margin-top:3px}
+.super-bar-row{display:grid;grid-template-columns:minmax(120px,1fr) 2fr auto;gap:10px;align-items:center;margin:8px 0}
+.super-forecast{display:flex;gap:8px;align-items:end;min-height:110px;margin:10px 0 18px}
+.super-forecast>div{flex:1;text-align:center}.super-forecast span,.super-forecast b{display:block}
+.super-forecast-bar{background:linear-gradient(180deg,#38bdf8,#2563eb);border-radius:8px 8px 3px 3px;margin-top:6px}
+.super-dept{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;margin:6px 0;text-align:left}
+.super-dept small{display:block;opacity:.82;font-weight:500}.super-dept-pct{font-size:1.25rem;font-weight:800}
+.super-flash-card{border:2px dashed rgba(124,58,237,.55);border-radius:18px;padding:16px;margin:10px 0}
+.super-quiz-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.super-conf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.super-conf button{padding:8px 10px;border-radius:999px}.super-conf button.active{outline:3px solid #facc15}
+.super-toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:#111827;color:#fff;padding:12px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:9999;max-width:92vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.super-toast.show{opacity:1;transform:translate(-50%,0)}
+.super-check{line-height:1.9;padding-left:20px}
+html.super-contrast body{filter:contrast(1.18)}
+html.super-reduced-motion *,html.super-reduced-motion *::before,html.super-reduced-motion *::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}
+:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+@media(max-width:560px){.super-bar-row{grid-template-columns:1fr auto}.super-bar-row .progress{grid-column:1/-1;order:3}.super-grid{grid-template-columns:1fr 1fr}}

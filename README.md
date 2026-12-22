@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.6.1 — Naprawy po teście przeglądarkowym + mała pula działu
+## Wersja bieżąca: 7.7.0 — Naprawy po teście przeglądarkowym + mała pula działu
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,
@@ -21,6 +21,7 @@ Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do częś
 - symulator komisji OTC — losowa czynność, timer, odpowiedź bez poprawy, dopytania komisji i wynik na końcu,
 - nagrywanie odpowiedzi ustnej OTC — Web Speech API i analiza kluczowych elementów karty, z ręcznym wpisywaniem jako fallbackiem,
 - plan do powtórki egzaminu — data terminu, dzienny cel pytań i kart OTC rozłożony na dni do egzaminu z priorytetem słabości,
+- Centrum PRO — szybkie sesje, plan na czas, misje dnia, prognoza SRS, mapa działów, fiszki, pewność odpowiedzi, wyszukiwarka PRO, Pomodoro, dostępność oraz kopie wszystkich modułów,
 - symulator egzaminu teoretycznego UDT — 15 losowych pytań, 30 minut, zaliczenie od 11 poprawnych (maks. 4 błędne), bez podpowiedzi w trakcie.
 
 ## Uruchomienie
