@@ -1,3 +1,8 @@
+## 7.8.1 — Poprawka zapisu notatki
+- Naprawiono błąd „Cannot read properties of undefined (reading 'id')” przy otwieraniu Ustawień po zakończeniu sesji: zapis notatki sprawdza teraz, czy istnieje bieżące pytanie, i po cichu pomija zapis, gdy go nie ma.
+- Autozapis notatki przy wejściu w Ustawienia/Synchronizację działa bez wyskakującego alertu i zapisuje tylko faktyczne zmiany; przycisk „Zapisz” przy pytaniu działa jak dotąd.
+- Ta sama ochrona dodana do przycisku ulubionych (☆). Postępy, pytania i SRS bez zmian.
+
 ## 7.8.0 — Mega PRO: wszystkie pomysły
 - Nowy ekran „🧨 Mega PRO” na Starcie (obok Centrum PRO): gotowość Mega, poziom XP, tempo odpowiedzi, termin egzaminu, wyzwanie tygodnia, odznaki Mega, kalendarz nauki 84 dni, trend sesji i porównanie wszystkich modułów.
 - Nowe sesje: pułapki pewności, pewny-ale-źle, wolne pytania, szybkie strzały, liczby i limity, nigdy niepoprawne, prawie opanowane, nie widziane 7+/30+ dni, ruletka działu, duet najsłabszych działów, pytania z podpowiedzią, oflagowane, pytanie dnia i łagodny powrót po przerwie.
