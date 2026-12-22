@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.7.0';
+const UDT_VERSION='7.8.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 

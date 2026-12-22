@@ -1,3 +1,12 @@
+## 7.8.0 — Mega PRO: wszystkie pomysły
+- Nowy ekran „🧨 Mega PRO” na Starcie (obok Centrum PRO): gotowość Mega, poziom XP, tempo odpowiedzi, termin egzaminu, wyzwanie tygodnia, odznaki Mega, kalendarz nauki 84 dni, trend sesji i porównanie wszystkich modułów.
+- Nowe sesje: pułapki pewności, pewny-ale-źle, wolne pytania, szybkie strzały, liczby i limity, nigdy niepoprawne, prawie opanowane, nie widziane 7+/30+ dni, ruletka działu, duet najsłabszych działów, pytania z podpowiedzią, oflagowane, pytanie dnia i łagodny powrót po przerwie.
+- Egzaminy tematyczne 15 pytań / 30 minut bez podpowiedzi: najsłabszy dział, własne błędy, liczby i limity, rysunki. Pudełka Leitnera 0–6 jako osobne sesje SRS.
+- Narzędzia w sesji nauki: podpowiedź (odrzuca jedną błędną odpowiedź), tryb eliminacji (skreślanie), flaga „do sprawdzenia”, odpowiedź głosem A/B/C/D, minutnik pytania 30/60 s, szablon notatki (skojarzenie / pułapka / liczba), skróty H/X/G.
+- Wygląd i wygoda: auto-czytanie pytań, tempo lektora, tryb fokus, wielkie przyciski odpowiedzi, tryb jednej ręki, sepia, czytelny tekst, przypomnienie o nauce na Starcie.
+- Eksporty Mega: karty Anki TSV (błędy/trudne/ulubione/cała baza), ściąga liczb i limitów do druku, arkusz egzaminacyjny z kluczem, kalendarz powtórek SRS .ics, raport tygodniowy Markdown, udostępnianie postępu i lista oflagowanych pytań.
+- Automatyczna migawka bezpieczeństwa raz w tygodniu i przypomnienie o kopii zapasowej. Treść pytań, klucze, SRS i postępy bez zmian; nowe dane w state.mega i preferencjach globalnych.
+
 ## 7.7.0 — Centrum PRO: maksymalna warstwa nauki
 - Nowy ekran „🚀 Centrum PRO” na Starcie: pokrycie bazy, skuteczność, opanowanie, symulatory, cel dnia i seria w jednym miejscu.
 - Szybkie sesje: Mikro 5, Sprint 10, powtórki SRS, naprawa błędów, nowe 15, słabości, rysunki, ulubione+notatki, przed snem, maraton 50, ostatnie błędy i symulator UDT; plan sesji na 5/15/30/60 minut z mieszanką SRS + błędów + nowych.
