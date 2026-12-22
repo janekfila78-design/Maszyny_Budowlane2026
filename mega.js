@@ -1,8 +1,8 @@
-/* UDT Trainer 7.8.1 — Mega PRO: wszystkie pomysły w jednej warstwie.
+/* UDT Trainer 7.9.0 — Mega PRO: wszystkie pomysły w jednej warstwie.
    Nie zmienia pytań, kluczy, SRS ani postępu. Nowe dane: state.mega + prefs globalne. */
 (function(){
 'use strict';
-const MEGA_VERSION='7.8.1';
+const MEGA_VERSION='7.9.0';
 let elimMode=false, qTimer=null, qTimerLeft=0, recog=null, lastSpokenQid=null;
 
 function mega(){

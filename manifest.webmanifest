@@ -1,7 +1,7 @@
 {
   "name": "UDT Trainer — Maszyny Budowlane",
   "short_name": "UDT Trainer",
-  "description": "Trener egzaminacyjny UDT: żurawie, koparki i koparkoładowarki.",
+  "description": "Trener egzaminacyjny UDT: żurawie, koparki, koparkoładowarki i ładowarki.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -20,6 +20,52 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "SRS na dziś",
+      "short_name": "SRS",
+      "url": "./?go=srs",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Symulator egzaminu",
+      "short_name": "Symulator",
+      "url": "./?go=exam",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Karty OTC",
+      "short_name": "OTC",
+      "url": "./?go=otc",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "ULTRA",
+      "short_name": "ULTRA",
+      "url": "./?go=ultra",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

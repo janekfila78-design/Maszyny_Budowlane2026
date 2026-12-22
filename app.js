@@ -122,8 +122,9 @@ function applyContentFixes(x){
   }catch(e){}
   return x;
 }
-function loadState(){try{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const x={...defaultState(),...raw};x.stats=x.stats||{};x.favorites=Array.isArray(x.favorites)?x.favorites:[];x.history=Array.isArray(x.history)?x.history:[];x.notes=x.notes||{};x.studyDays=Array.isArray(x.studyDays)?x.studyDays:[];return applyContentFixes(migrateLegacySRS(x))}catch(e){return defaultState()}}
-function saveState(){localStorage.setItem(KEY,JSON.stringify(state));updateDashboard();updateModuleBadges()}
+function loadState(){const rawText=localStorage.getItem(KEY);try{const raw=JSON.parse(rawText||'{}');const x={...defaultState(),...raw};x.stats=x.stats||{};x.favorites=Array.isArray(x.favorites)?x.favorites:[];x.history=Array.isArray(x.history)?x.history:[];x.notes=x.notes||{};x.studyDays=Array.isArray(x.studyDays)?x.studyDays:[];return applyContentFixes(migrateLegacySRS(x))}catch(e){try{if(rawText)localStorage.setItem(KEY+'_corrupt_'+Date.now(),rawText)}catch(_){}return defaultState()}}
+let __saveQuotaWarned=false;
+function saveState(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){if(!__saveQuotaWarned){__saveQuotaWarned=true;alert('⚠️ Nie udało się zapisać postępu — pamięć przeglądarki może być pełna. Zrób pełną kopię w ULTRA → Dane i usuń stare migawki.')}}updateDashboard();updateModuleBadges()}
 function statFor(id){
   const k=String(id);
   const st=state.stats[k]||(state.stats[k]={attempts:0,correct:0,wrong:0,weakStreak:0});
@@ -375,7 +376,7 @@ function hardestQuestions761(limit=12){
 function showStats(){hideMainPanels();document.getElementById('stats').classList.remove('hidden');const vals=QUESTIONS.map(q=>state.stats[q.id]).filter(Boolean),attempts=vals.reduce((a,x)=>a+(Number(x.attempts)||0),0),corrects=vals.reduce((a,x)=>a+(Number(x.correct)||0),0);const hard=hardestQuestions761(12);let html=`<div class="row"><div class="stat"><span class="small">Łączne odpowiedzi</span><b>${attempts}</b></div><div class="stat"><span class="small">Poprawne</span><b>${corrects}</b></div><div class="stat"><span class="small">Najlepsza seria</span><b>${state.bestStreakCorrect||0}</b></div><div class="stat"><span class="small">Opanowanie</span><b>${masteryPercent()}%</b></div></div><h2 style="margin-top:18px">Najtrudniejsze pytania</h2>`;html+=hard.length?hard.map(q=>{const x=state.stats[q.id];return `<div class="history-item" onclick="openQuestionDetail(${q.id})" style="cursor:pointer"><span>Pytanie ${q.id}</span><b>${Math.round(x.correct/x.attempts*100)}% (${x.attempts} ${attemptsWord761(x.attempts)})</b></div>`}).join(''):'<p class="small">Brak danych.</p>';html+='<h2 style="margin-top:18px">Historia testów</h2>';html+=state.history.length?state.history.map(h=>`<div class="history-item"><span>${new Date(h.date).toLocaleString('pl-PL')} • ${h.mode==='exam'?'egzamin':'nauka'} • ${h.count} ${questionsWord761(h.count)}</span><b>${h.pct}%</b></div>`).join(''):'<p class="small">Brak ukończonych testów.</p>';document.getElementById('statsBody').innerHTML=html}
 function hideMainPanels(){hideAllScreens761();updateBottomNav761();scrollTop761()}
 function hideStats(){backToMenu()}
-// 7.8.1: zapis notatki nie może wywalać aplikacji, gdy nie ma bieżącego pytania
+// 7.9.0: zapis notatki nie może wywalać aplikacji, gdy nie ma bieżącego pytania
 // (po zakończeniu sesji current wychodzi poza pulę, a Ustawienia i Synchronizacja
 // wołają zapis automatycznie). silent=true dla autozapisu: bez alertu, tylko przy zmianie.
 function saveCurrentNote(silent){const q=Array.isArray(pool)?pool[current]:null,el=document.getElementById('noteText');if(!q||q.id==null||!el)return;state.notes=state.notes||{};const t=el.value.trim(),prev=state.notes[q.id]||'';if(t===prev){if(!silent)alert(t?'Notatka zapisana.':'Brak notatki do usunięcia.');return}if(t)state.notes[q.id]=t;else delete state.notes[q.id];saveState();if(!silent)alert(t?'Notatka zapisana.':'Notatka usunięta.')}

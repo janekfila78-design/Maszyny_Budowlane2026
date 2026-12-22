@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.8.1';
+const UDT_VERSION='7.9.0';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -24,7 +24,7 @@ function ensureEnhancementUI(){
         <div class="field"><label>GitHub token z uprawnieniem <code>gist</code></label><input id="gistToken" type="password" autocomplete="off" placeholder="github_pat_…"><div class="small">Token jest zapisywany tylko w pamięci tej przeglądarki. Nie trafia do kodu repozytorium.</div></div>
         <div class="field"><label>ID Gista (opcjonalnie)</label><input id="gistId" placeholder="Zostaw puste — utworzymy prywatny Gist"></div>
       </div>
-      <div class="row" style="margin-top:12px"><button onclick="cloudPush()">⬆️ Wyślij postępy</button><button class="secondary" onclick="cloudPull()">⬇️ Pobierz postępy</button><button class="secondary" onclick="saveSyncConfig()">Zapisz ustawienia</button></div>
+      <div class="row" style="margin-top:12px"><button onclick="cloudPush()">⬆️ Wyślij postępy</button><button class="secondary" onclick="cloudPull()">⬇️ Pobierz postępy</button><button class="secondary" onclick="saveSyncConfig()">Zapisz ustawienia</button><button class="danger" onclick="clearSyncToken()">Usuń token</button></div>
       <div id="syncStatus" class="feedback" style="display:block;margin-top:12px">Synchronizacja jest opcjonalna. Eksport/import nadal działa bez konta.</div>`;
     const footer=document.querySelector('.footer'); app.insertBefore(el,footer);
   }
@@ -209,11 +209,12 @@ function syncConfig(){return {token:localStorage.getItem('udt_gist_token')||'',g
 function fillSyncConfig(){const c=syncConfig();const t=document.getElementById('gistToken'),g=document.getElementById('gistId');if(t)t.value=c.token;if(g)g.value=c.gistId}
 function saveSyncConfig(){const t=document.getElementById('gistToken')?.value.trim()||'',g=document.getElementById('gistId')?.value.trim()||'';if(t)localStorage.setItem('udt_gist_token',t);else localStorage.removeItem('udt_gist_token');if(g)localStorage.setItem('udt_gist_id',g);else localStorage.removeItem('udt_gist_id');setSyncStatus('Ustawienia synchronizacji zapisane.','good')}
 function setSyncStatus(msg,type=''){const b=document.getElementById('syncStatus');if(!b)return;b.className='feedback '+type;b.style.display='block';b.textContent=msg}
+function clearSyncToken(){localStorage.removeItem('udt_gist_token');const t=document.getElementById('gistToken');if(t)t.value='';setSyncStatus('Token usunięty z tej przeglądarki.','good')}
 function showSyncPanel(){saveCurrentNote?.(true);hideMainPanels();document.getElementById('syncPanel').classList.remove('hidden');fillSyncConfig()}
 function allProgressPayload(){const data={version:UDT_VERSION,exportedAt:new Date().toISOString(),activeMachine,modules:{}};for(const [id,m] of Object.entries(MACHINE_META)){try{data.modules[id]=JSON.parse(localStorage.getItem(m.key)||'null')||defaultState()}catch{data.modules[id]=defaultState()}}return data}
 async function githubReq(path,opts={}){const token=document.getElementById('gistToken')?.value.trim()||syncConfig().token;if(!token)throw new Error('Najpierw wpisz token GitHub z uprawnieniem gist.');const r=await fetch('https://api.github.com'+path,{...opts,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json',...(opts.headers||{})}});if(!r.ok)throw new Error(`GitHub: ${r.status} ${await r.text()}`);return r.json()}
 async function cloudPush(){try{saveSyncConfig();setSyncStatus('Wysyłam postępy…');const payload=JSON.stringify(allProgressPayload());let id=document.getElementById('gistId').value.trim();let res;if(id)res=await githubReq('/gists/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({files:{'udt-trainer-progress.json':{content:payload}}})});else{res=await githubReq('/gists',{method:'POST',body:JSON.stringify({description:'UDT Trainer — prywatna synchronizacja postępów',public:false,files:{'udt-trainer-progress.json':{content:payload}}})});id=res.id;document.getElementById('gistId').value=id;localStorage.setItem('udt_gist_id',id)}setSyncStatus('✅ Postępy wysłane do prywatnego Gista.','good')}catch(e){setSyncStatus('❌ '+e.message,'bad')}}
-async function cloudPull(){try{saveSyncConfig();const id=document.getElementById('gistId').value.trim();if(!id)throw new Error('Brak ID Gista. Najpierw wykonaj wysyłanie albo wpisz jego ID.');setSyncStatus('Pobieram postępy…');const res=await githubReq('/gists/'+encodeURIComponent(id));const f=res.files?.['udt-trainer-progress.json'];if(!f)throw new Error('W Giście nie ma pliku udt-trainer-progress.json.');const data=JSON.parse(f.content);if(!data.modules)throw new Error('Nieprawidłowy format kopii.');for(const [mid,st] of Object.entries(data.modules)){if(MACHINE_META[mid])localStorage.setItem(MACHINE_META[mid].key,JSON.stringify(st))}if(data.activeMachine&&MACHINE_META[data.activeMachine])localStorage.setItem('udt_active_machine',data.activeMachine);state=loadState();updateDashboard();updatePoolInfo();setSyncStatus('✅ Postępy pobrane. Odświeżam aplikację…','good');setTimeout(()=>location.reload(),700)}catch(e){setSyncStatus('❌ '+e.message,'bad')}}
+async function cloudPull(){try{saveSyncConfig();const id=document.getElementById('gistId').value.trim();if(!id)throw new Error('Brak ID Gista. Najpierw wykonaj wysyłanie albo wpisz jego ID.');setSyncStatus('Pobieram postępy…');const res=await githubReq('/gists/'+encodeURIComponent(id));const f=res.files?.['udt-trainer-progress.json'];if(!f)throw new Error('W Giście nie ma pliku udt-trainer-progress.json.');const data=JSON.parse(f.content);if(!data.modules||typeof data.modules!=='object')throw new Error('Nieprawidłowy format kopii.');const validIds=Object.keys(data.modules).filter(mid=>MACHINE_META[mid]&&data.modules[mid]&&typeof data.modules[mid]==='object'&&data.modules[mid].stats&&typeof data.modules[mid].stats==='object');if(!validIds.length)throw new Error('Kopia z Gista nie zawiera poprawnych modułów.');if(!confirm('Pobranie z Gista nadpisze postęp modułów: '+validIds.join(', ')+'. Najpierw zrobię migawkę bezpieczeństwa. Kontynuować?')){setSyncStatus('Anulowano pobieranie z Gista.');return}if(typeof superSnapshot==='function')superSnapshot(true);for(const mid of validIds){localStorage.setItem(MACHINE_META[mid].key,JSON.stringify(data.modules[mid]))}if(data.activeMachine&&MACHINE_META[data.activeMachine])localStorage.setItem('udt_active_machine',data.activeMachine);state=loadState();updateDashboard();updatePoolInfo();setSyncStatus('✅ Postępy pobrane. Odświeżam aplikację…','good');setTimeout(()=>location.reload(),700)}catch(e){setSyncStatus('❌ '+e.message,'bad')}}
 
 // preserve sync panel when hiding main panels
 const originalHideMainPanels=window.hideMainPanels;
@@ -1306,6 +1307,296 @@ function specificExplanation(q,correct){
   if(/grunt\w* kategorii|kategorii gruntu|spulchnieni/.test(s))return R(
     `Kategoria gruntu określa trudność odspajania: grunty lekkie (kategoria I) kopie się bez spulchniania, twardsze wymagają spulchnienia lub innego osprzętu. Prawidłowo: „${correct}”.`,
     'Wyższa kategoria gruntu = trudniejsze odspajanie.');
+  // --- 7.9.0: konkretne wyjaśnienia dla pytań z dawnym ogólnym fallbackiem ---
+  if(/masa \d+ (kartonów|opakowań)|masa netto|metr sześcienny stali|pasmo|pasmach liny/.test(s))return R(
+    `To zadanie rachunkowe: masę całkowitą liczysz jako liczbę sztuk × masa jednej sztuki, a przy linach obciążenie dzieli się na pasma. Dla wody 1000 l ≈ 1000 kg, a 1 m³ stali waży w przybliżeniu 8 t. Wynik dla danych z pytania: „${correct}”.`,
+    `Licz, nie zgaduj: sztuki × masa / pasma → ${correct}.`);
+  if(/połączeń (nie)?rozłącznych|połączenia (spawane|gwintowe)/.test(s))return R(
+    `Połączenie rozłączne da się rozebrać bez niszczenia elementów (np. gwintowe, sworzniowe), a nierozłączne łączy na stałe (spawane, zgrzewane, nitowane). Dlatego prawidłowe jest: „${correct}”.`,
+    'Rozłączne = rozbieralne (gwint). Nierozłączne = na stałe (spaw).');
+  if(/instalacja odgromowa/.test(s))return R(
+    `Żuraw wieżowy jest wysoką konstrukcją stalową, więc instalacja odgromowa chroni urządzenie i operatora przed skutkami wyładowania atmosferycznego. Prawidłowo: „${correct}”.`,
+    'Wysoki żuraw = instalacja odgromowa wymagana.');
+  if(/kandydat na obsługującego|ukończone 18 lat/.test(s))return R(
+    `Obsługujący urządzenie techniczne musi być pełnoletni i spełniać wymagania zdrowotne oraz kwalifikacyjne. Granica wieku w tym pytaniu to: „${correct}”.`,
+    'Kandydat na obsługującego: minimum 18 lat.');
+  if(/komisja egzaminacyjna powiadamia|wyniku egzaminu/.test(s))return R(
+    `Wynik egzaminu ogłasza komisja osobie zainteresowanej bezpośrednio po egzaminie — nie trzeba czekać na pismo, żeby poznać wynik. Prawidłowo: „${correct}”.`,
+    'Wynik egzaminu: bezpośrednio po egzaminie.');
+  if(/nie należą do zakresu obowiązków obsługującego|do zakresu obowiązków operatora nie należy|niewielkich napraw/.test(s))return R(
+    `Obsługujący obsługuje urządzenie, wykonuje oględziny i zgłasza usterki, ale nie wykonuje napraw — nawet niewielkich i nawet jeśli ma wykształcenie. Naprawy należą do konserwatora lub zakładu uprawnionego. Prawidłowo: „${correct}”.`,
+    'Operator obsługuje i zgłasza; naprawia konserwator/zakład uprawniony.');
+  if(/naprawę i modernizację|zakład uprawniony/.test(s))return R(
+    `Naprawę i modernizację urządzenia technicznego wykonuje zakład uprawniony, bo ingerencja w konstrukcję lub parametry wpływa na bezpieczeństwo i wymaga uprawnień oraz dokumentacji. Prawidłowo: „${correct}”.`,
+    'Naprawa/modernizacja UTB = zakład uprawniony.');
+  if(/niebezpieczne uszkodzenie/.test(s))return R(
+    `Niebezpieczne uszkodzenie to nieprzewidziane uszkodzenie, po którym urządzenie nie nadaje się do eksploatacji albo dalsza praca grozi wypadkiem. To nie jest zwykłe zużycie eksploatacyjne. Prawidłowo: „${correct}”.`,
+    'Niebezpieczne uszkodzenie = urządzenie nie nadaje się do pracy.');
+  if(/nieszczęśliwy wypadek to/.test(s))return R(
+    `Nieszczęśliwy wypadek to nagłe zdarzenie powodujące obrażenia ciała lub śmierć — liczy się nagłość i skutek zdrowotny, nie sama awaria sprzętu. Prawidłowo: „${correct}”.`,
+    'Wypadek = nagłe zdarzenie + obrażenia lub śmierć.');
+  if(/odpowiedzialnym za zapewnienie właściwej obsługi|zapewnienie właściwej obsługi i konserwacji/.test(s))return R(
+    `Za zapewnienie właściwej obsługi i konserwacji odpowiada eksploatujący urządzenie: organizuje obsługę, konserwację, przeglądy i dokumentację. Operator odpowiada za bezpieczną pracę na zmianie, ale nie zastępuje eksploatującego. Prawidłowo: „${correct}”.`,
+    'Obsługę i konserwację zapewnia eksploatujący.');
+  if(/dwóch lub więcej utb|dwa lub więcej utb/.test(s))return R(
+    `Podnoszenie ładunku dwoma lub więcej urządzeniami jest dopuszczalne tylko na podstawie szczegółowych warunków eksploatacji opracowanych przez eksploatującego: podział obciążenia, sygnalizacja, kolejność ruchów i odpowiedzialność muszą być ustalone przed pracą. Prawidłowo: „${correct}”.`,
+    'Dwa UTB = tylko ze szczegółowymi warunkami eksploatacji.');
+  if(/przebywanie osób pod ładunkiem/.test(s))return R(
+    `Pod przenoszonym ładunkiem nie wolno przebywać nigdy — zerwanie zawiesia, zsunięcie ładunku albo błąd operatora nie dają czasu na ucieczkę. Prawidłowo: „${correct}”.`,
+    'Pod ładunkiem: zawsze niedozwolone. Bez wyjątków.');
+  if(/przemieszczanie osób w koszu|koszu za pomocą żurawia/.test(s))return R(
+    `Żuraw nie jest urządzeniem do przewozu osób. Kosz stosuje się tylko wyjątkowo, gdy nie da się osiągnąć miejsca pracy urządzeniami przeznaczonymi do dostępu osób, i na szczegółowych warunkach. Prawidłowo: „${correct}”.`,
+    'Kosz na żurawiu = ostateczność, nie normalny transport osób.');
+  if(/szkic sytuacyjny/.test(s))return R(
+    `Szkic sytuacyjny pokazuje usytuowanie żurawia względem obiektów, przeszkód i stref zagrożenia. Nie jest projektem budowlanym, więc nie wymaga pieczątki i uprawnień budowlanych sporządzającego. Prawidłowo: „${correct}”.`,
+    'Szkic sytuacyjny = położenie i zagrożenia, nie projekt budowlany.');
+  if(/terminy przeglądów konserwacyjnych|przeglądów konserwacyjnych żurawi/.test(s))return R(
+    `Przeglądy konserwacyjne żurawi wieżowych wykonuje się w terminach z rozporządzenia i instrukcji producenta — w tym pytaniu co 30 dni, o ile wytwórca nie określi inaczej. Prawidłowo: „${correct}”.`,
+    'Przegląd konserwacyjny żurawia: co 30 dni, chyba że producent inaczej.');
+  if(/torowiska żurawi.*kontrolowane|torowisk/.test(s)&&/codziennie|kontrol/.test(s))return R(
+    `Torowisko sprawdza codziennie operator żurawia przed pracą: szyny, podkłady, odboje, kleszcze i przeszkody na drodze jazdy. Prawidłowo: „${correct}”.`,
+    'Torowisko codziennie kontroluje operator.');
+  if(/przekroczenia resursu|resursu żurawia/.test(s))return R(
+    `Po przekroczeniu resursu dalsza eksploatacja wymaga przeglądu specjalnego oceniającego stan konstrukcji i mechanizmów. Do czasu tego przeglądu obowiązuje zasada z pytania: „${correct}”.`,
+    'Resurs przekroczony → przegląd specjalny decyduje o dalszej pracy.');
+  if(/zagrożenia dla życia.*inspektor|inspektor.*wstrzymując/.test(s))return R(
+    `Gdy inspektor stwierdzi zagrożenie dla życia, zdrowia, mienia lub środowiska, wydaje decyzję wstrzymującą eksploatację urządzenia. To decyzja administracyjna, nie ustna uwaga. Prawidłowo: „${correct}”.`,
+    'Zagrożenie stwierdzone przez inspektora = decyzja wstrzymująca eksploatację.');
+  if(/który z rys.*przedstawia żuraw|rysunek przedstawia żuraw|górnoobrotowy/.test(s))return R(
+    `Rodzaj żurawia rozpoznajesz po konstrukcji: położeniu mechanizmu obrotu (górno-/dolnoobrotowy) i rodzaju wysięgnika (poziomy, wychylny, łamany). Dla rysunku z pytania prawidłowe jest: „${correct}”.`,
+    'Żuraw z rysunku: obrót + rodzaj wysięgnika = typ.');
+  if(/wysięg żurawia to|wysięg.*osi haka|różnica pomiędzy wysięgiem a wysięgnikiem|długość wysięgu.*określić|wysięg minimalny|wysięg maksymalny/.test(s))return R(
+    `Wysięg to parametr: pozioma odległość od osi obrotu żurawia do pionowej osi haka. Wysięgnik to element konstrukcji. Aktualny wysięg operator odczytuje ze wskaźników/urządzeń elektronicznych żurawia, a wartości graniczne wynikają z budowy wysięgnika i konfiguracji. Prawidłowo: „${correct}”.`,
+    'Wysięg = parametr (promień haka). Wysięgnik = konstrukcja.');
+  if(/wysokość podnoszenia żurawia/.test(s))return R(
+    `Wysokość podnoszenia to odległość pionowa od poziomu ustawienia żurawia do urządzenia chwytającego w najwyższym położeniu. Nie myl jej z długością wysięgnika ani wysokością wieży. Prawidłowo: „${correct}”.`,
+    'Wysokość podnoszenia = pion: podłoże → hak na górze.');
+  if(/pierścień ślizgowy|złącze obrotowe/.test(s))return R(
+    `Elektryczny pierścień ślizgowy (złącze obrotowe) przenosi zasilanie i sygnały między nieruchomą a obracającą się częścią żurawia, dzięki czemu obrót nie skręca kabli. Prawidłowo: „${correct}”.`,
+    'Pierścień ślizgowy = zasilanie mimo obrotu, bez skręcania kabli.');
+  if(/ustroju nośnego|konstrukcji ustroju/.test(s))return R(
+    `Ustrój nośny to konstrukcja przenosząca obciążenia: wieża, wysięgnik, przeciwwysięgnik i podstawa. Wysięg nie jest elementem konstrukcji, tylko parametrem pracy. Prawidłowo: „${correct}”.`,
+    'Ustrój nośny = konstrukcja. Wysięg = parametr, nie element.');
+  if(/pękniętych drutów|kryteria zużycia lin|zużycia lin|średnicy.*liny|rdzenia liny|splotki liny|lina nieodkrętna|styk drutów/.test(s))return R(
+    `Zużycie liny ocenia się po liczbie pękniętych drutów, korozji, deformacji i zmniejszeniu średnicy (wytarcie powierzchni albo uszkodzenie rdzenia daje miejscowe zwężenie). Dopuszczalną liczbę pękniętych drutów określa producent/instrukcja. Lina nieodkrętna ma warstwy splotek przeciwzwite, więc nie obraca ładunku. Prawidłowo: „${correct}”.`,
+    'Lina: pęknięte druty + korozja + deformacja + średnica. Limity od producenta.');
+  if(/karta haka/.test(s))return R(
+    `Karta haka to dokument kontroli zużycia haka: zapisuje pomiary gardzieli i stan haka w czasie, żeby wyłapać rozgięcie zanim hak stanie się niebezpieczny. Prawidłowo: „${correct}”.`,
+    'Karta haka = historia pomiarów zużycia haka.');
+  if(/kolumna obrotowa|wieniec jest częścią/.test(s))return R(
+    `Kolumna obrotowa i wieniec należą do mechanizmu obrotu: umożliwiają obracanie nadwozia z wysięgnikiem wokół osi pionowej. Prawidłowo: „${correct}”.`,
+    'Kolumna/wieniec = mechanizm obrotu.');
+  if(/łącznik główny zasilania/.test(s))return R(
+    `Łącznik główny zasilania musi dać się trwale zablokować w pozycji wyłączonej (np. kłódką), żeby nikt nie załączył żurawia podczas konserwacji. Prawidłowo: „${correct}”.`,
+    'Łącznik główny: wyłącz + zablokuj kłódką.');
+  if(/łącznik zatrzymania|wyłącznik bezpieczeństwa|komendę „stop”|sygnał awaryjnego|sygnał „stop”|komendy „stop”/.test(s))return R(
+    `STOP to zatrzymanie awaryjne: przycisk jest czerwony, wystaje ponad obudowę i po wciśnięciu pozostaje zablokowany do świadomego odblokowania. Sygnał STOP ma prawo pokazać każda osoba i operator reaguje na niego od każdej sygnalizującej osoby. Prawidłowo: „${correct}”.`,
+    'STOP: czerwony, wystający, blokuje się. Pokazać może każdy.');
+  if(/łączniki bezpieczeństwa|zabezpieczenia typu|zabezpieczeniami typu|zabezpieczenia stosowane w hakach|nakrętki haka|zawleczek/.test(s))return R(
+    `Zabezpieczenia mechaniczne to m.in. zawleczki, sworznie, zderzaki, odboje, osłony i zapadka gardzieli haka; elektryczne to łączniki krańcowe, ograniczniki obciążenia i STOP. Nakrętkę haka zabezpiecza się przed odkręceniem np. kołkiem rozprężnym. Prawidłowo: „${correct}”.`,
+    'Mechaniczne = zawleczki/zderzaki/zapadka. Elektryczne = krańcowe/ogranicznik/STOP.');
+  if(/prędkość podnoszenia haka|ilość pasm/.test(s))return R(
+    `Prędkość haka zależy od liczby pasm liny w zbloczu: więcej pasm to większy udźwig, ale wolniejsze podnoszenie przy tej samej prędkości liny na bębnie. Prawidłowo: „${correct}”.`,
+    'Więcej pasm = większy udźwig, wolniejszy hak.');
+  if(/nastawniki|sterowniki są elementami|urządzenia sterujące ruchami|kasety sterującej|pulpitu sterującego|sterowania radiowego|stanowisko sterowania|ruchy.*odwrotne.*dźwigni/.test(s))return R(
+    `Nastawniki sterują mechanizmami bezpośrednio, sterowniki pośrednio (przez styczniki/przekaźniki). Elementy sterujące muszą wymagać podtrzymania i po zwolnieniu samoczynnie wracać do położenia zerowego, oznaczenia muszą zgadzać się z kierunkiem ruchu, a przy sterowaniu radiowym rozpoczęcie ruchu sygnalizuje się dźwiękowo. Dwa stanowiska nie mogą sterować równocześnie. Prawidłowo: „${correct}”.`,
+    'Sterowanie: podtrzymanie + powrót do zera + zgodne oznaczenia.');
+  if(/zblocze, w którym|przedstawione na rysunku jest|posadowienie żurawia|łapy oporowe/.test(s))return R(
+    `Element z rysunku rozpoznajesz po funkcji: zblocze z przepiętym krążkiem zmienia olinowanie i udźwig, posadowienie może być na torowisku, ramie krzyżowej albo fundamencie, a łapy oporowe występują w żurawiach szynowych. Dla rysunku z pytania prawidłowe jest: „${correct}”.`,
+    'Rysunek: funkcja elementu decyduje o nazwie.');
+  if(/regeneracji haka|zużycie eksploatacyjne haka|rozgięcie gardzieli/.test(s))return R(
+    `Haka nie wolno spawać ani nagrzewać w celu regeneracji — dopuszczalne jest tylko zeszlifowanie zadziorów. Rozgięcie gardzieli powyżej 5% wartości nominalnej to nadmierne zużycie i hak idzie do wymiany. Prawidłowo: „${correct}”.`,
+    'Hak: bez spawania. Gardziel +5% = wymiana.');
+  if(/wychylenie dźwigni/.test(s))return R(
+    `Kierunek wychylenia dźwigni odpowiada kierunkowi ruchu mechanizmu zgodnie z oznaczeniami pulpitu — w tym pytaniu wychylenie w podanym kierunku załącza: „${correct}”. Ruchy odwrotne do oznaczeń oznaczają odmowę pracy do naprawy.`,
+    'Dźwignia: kierunek = ruch z oznaczenia pulpitu.');
+  if(/blokada krzyżowa/.test(s))return R(
+    `Blokada krzyżowa zabezpiecza przed jednoczesnym uruchomieniem dwóch mechanizmów, których wspólna praca byłaby niebezpieczna albo przeciążała napęd. Prawidłowo: „${correct}”.`,
+    'Blokada krzyżowa = nie dwa mechanizmy naraz.');
+  if(/przymarznięt|trwale związane z podłożem/.test(s))return R(
+    `Ładunku przymarzniętego lub trwale związanego z podłożem nie wolno podnosić: siła odrywania jest nieznana, a nagłe uwolnienie może przewrócić żuraw. Operator odmawia podnoszenia. Prawidłowo: „${correct}”.`,
+    'Przymarznięty ładunek = odmowa podnoszenia.');
+  if(/działanie ograniczników|sprawdzania łączników krańcowych z obciążeniem|test funkcjonalny|krańcowego podnoszenia|krańcowego mechanizmu jazdy/.test(s))return R(
+    `Ograniczniki i łączniki krańcowe sprawdza się bez obciążenia, zawsze przed rozpoczęciem eksploatacji. Po zadziałaniu krańcowego podnoszenia wyłączony jest ruch podnoszenia haka, a zderzak nie powinien uderzać w odbój. Sprawdzanie krańcowych z obciążeniem jest zabronione. Prawidłowo: „${correct}”.`,
+    'Krańcowe sprawdzaj bez obciążenia, przed pracą.');
+  if(/bezpieczne zejście z górnej części|sprzętu ratowniczego/.test(s))return R(
+    `Gdy drabinki nie pozwalają bezpiecznie zejść z żurawia w sytuacji zagrożenia, operator korzysta ze specjalnego sprzętu ratowniczego z wyposażenia żurawia. Prawidłowo: „${correct}”.`,
+    'Ewakuacja z żurawia = sprzęt ratowniczy, nie skok i nie lina ładunkowa.');
+  if(/haku dwurożnym/.test(s))return R(
+    `Na haku dwurożnym ładunek zawiesza się tak, aby oba rogi były równomiernie obciążone — obciążenie jednego rogu grozi zsunięciem zawiesia i uszkodzeniem haka. Prawidłowo: „${correct}”.`,
+    'Hak dwurożny: oba rogi równomiernie obciążone.');
+  if(/pęknięcie splotki|zagięcie liny/.test(s))return R(
+    `Pęknięta splotka albo trwałe zagięcie liny to uszkodzenie dyskwalifikujące: łagodnie opuść ładunek w bezpieczne miejsce, przerwij pracę i powiadom przełożonego. Prawidłowo: „${correct}”.`,
+    'Uszkodzona lina: opuść ładunek, stop, zgłoś.');
+  if(/moment skręcający|rozbujania ładunku|wahaniom.*ładunków/.test(s))return R(
+    `Gwałtowne ruszanie i zatrzymywanie obrotu skręca wieżę i rozbuja ładunek. Operator wykonuje ruchy wygaszające wahania, a dużym gabarytowo ładunkom zapobiega linami asekuracyjnymi. Prawidłowo: „${correct}”.`,
+    'Obrót płynnie; wahania wygaszaj, duże ładunki asekuruj linami.');
+  if(/wskaźnik momentu|wskaźnik.*nieprawidłowo/.test(s))return R(
+    `Niesprawny wskaźnik/ogranicznik momentu obciążenia oznacza brak kontroli nad granicą udźwigu — operator zaprzestaje eksploatacji i zgłasza to przełożonemu. Prawidłowo: „${correct}”.`,
+    'Niesprawny ogranicznik = stop eksploatacji.');
+  if(/pasy bezpieczeństwa.*zapinać|fotel.*pasy/.test(s))return R(
+    `Jeśli fotel operatora ma pasy bezpieczeństwa, zapina się je zawsze — chronią przy przewróceniu lub gwałtownym ruchu kabiny. Prawidłowo: „${correct}”.`,
+    'Pasy w kabinie: zawsze zapięte.');
+  if(/kojarzenie ruchów mechanizmu obrotu i wodzenia/.test(s))return R(
+    `Kojarzenie obrotu z wodzeniem jest możliwe i przyspiesza pracę, bo oba ruchy są sterowane niezależnie. Inaczej jest z jazdą całego żurawia po torowisku — tej nie łączy się z obrotem. Prawidłowo: „${correct}”.`,
+    'Obrót + wodzenie: wolno. Obrót + jazda żurawia: nie wolno.');
+  if(/kontrolę wzrokową.*przed każdym|kryteria prawidłowego działania łączników/.test(s))return R(
+    `Kontrolę wzrokową cięgien i urządzeń chwytających wykonuje się przed każdym rozpoczęciem pracy, a kryteria działania łączników określa producent żurawia. Prawidłowo: „${correct}”.`,
+    'Kontrola cięgien przed każdą pracą; kryteria od producenta.');
+  if(/ładunek można odłożyć poza zasięgiem|ładunek zawieszony na haku|banerów reklamowych|ograniczonej widoczności|pomiędzy wznoszonym budynkiem/.test(s))return R(
+    `Ładunku nie zostawia się bez nadzoru ani nie odkłada poza zasięgiem żurawia. Banery na konstrukcji wolno montować tylko w miejscach i wielkości określonych przez producenta, a przy ograniczonej widoczności obowiązują szczegółowe warunki i sygnalizacja. Prawidłowo: „${correct}”.`,
+    'Ładunek zawsze pod nadzorem i w zasięgu; banery tylko wg producenta.');
+  if(/odboje w żurawiu/.test(s))return R(
+    `Odboje ograniczają skrajne położenie mechanizmu jazdy żurawia po torowisku i współpracują ze zderzakami. Prawidłowo: „${correct}”.`,
+    'Odboje = koniec toru jazdy żurawia.');
+  if(/segmencie wysięgnika|segmencie.*wysięgu|dołożeniu segmentu/.test(s))return R(
+    `Zmiana konfiguracji wysięgnika w granicach przewidzianych przez producenta nie wymaga nowego badania technicznego, o ile wykonano ją zgodnie z instrukcją i dokumentacją. Prawidłowo: „${correct}”.`,
+    'Konfiguracja wg producenta ≠ nowe badanie techniczne.');
+  if(/połączeń śrubowych|oceny stanu technicznego mechanizmu obrotu/.test(s))return R(
+    `Przy ocenie połączeń śrubowych wieży i mechanizmu obrotu operator sprawdza kompletność połączeń oraz brak uszkodzeń i odkształceń śrub. Brakująca śruba to usterka, nie drobiazg. Prawidłowo: „${correct}”.`,
+    'Śruby wieży: kompletne, bez uszkodzeń i odkształceń.');
+  if(/pomiędzy wznoszonym|dostęp do kabiny|praca po zmroku|braku możliwości obserwacji|agregatu prądotwórczego/.test(s))return R(
+    `Praca w warunkach szczególnych wymaga zabezpieczeń: oświetlenia zapewniającego pełną widoczność po zmroku, szczegółowych warunków przy braku obserwacji całej drogi ładunku, a dostęp do kabiny powyżej 80 m zapewnia dźwig lub inne urządzenie. Zasilanie z agregatu jest dozwolone przy zachowaniu parametrów. Prawidłowo: „${correct}”.`,
+    'Warunki szczególne = oświetlenie, procedury i dostęp zgodny z przepisami.');
+  if(/temperaturach ujemnych.*pierwszy ruch|rozpoczęcie ruchu podnoszenia/.test(s))return R(
+    `Przy ujemnych temperaturach pierwszy ruch mechanizmu podnoszenia wykonuje się hakiem w dół, a podnoszenie ładunku zaczyna się z minimalną prędkością aż do oderwania ładunku od podłoża. Prawidłowo: „${correct}”.`,
+    'Mróz: pierwszy ruch hak w dół. Start podnoszenia: minimalna prędkość.');
+  if(/sprawdzenie blokady zerowej/.test(s))return R(
+    `Blokadę zerową sprawdza się, ustawiając mechanizmy poza strefami krańcowymi i wyłączając zasilanie/stycznik: po powrocie napięcia żaden ruch nie może ruszyć samoczynnie. Prawidłowo: „${correct}”.`,
+    'Test blokady zerowej: zanik i powrót napięcia bez samoczynnego ruchu.');
+  if(/ubytków gruntu|awarii.*podniesionym ładunkiem|pęknięcia konstrukcji/.test(s))return R(
+    `Ubytek gruntu pod podporą, awaria z podniesionym ładunkiem i pęknięcie konstrukcji to sytuacje stop: przerwij pracę, zabezpiecz urządzenie i ładunek, zawiadom przełożonego/eksploatującego i zażądaj sprawdzenia przez uprawnione osoby. Prawidłowo: „${correct}”.`,
+    'Grunt/awaria/pęknięcie: stop, zabezpiecz, zgłoś.');
+  if(/konfiguracje długości wysięgnika|przeciwwysięgnika|pojemnika na beton/.test(s))return R(
+    `Wartości z rysunku/tabeli odczytujesz dla konkretnej konfiguracji żurawia: długości wysięgnika, przeciwwysięgnika i rodzaju osprzętu. Prędkość przy pojemniku na beton z podestem jest ograniczona do wartości z pytania. Prawidłowo: „${correct}”.`,
+    'Rysunek żurawia: konfiguracja decyduje o wymiarach i prędkościach.');
+  if(/osprzętu do podnoszenia|kąt.*β|kąta wierzchołkowego/.test(s))return R(
+    `Osprzęt dobiera się do rodzaju ładunku i sposobu chwytania (blacha, dźwigary, palety, pręty), a wraz ze wzrostem kąta wierzchołkowego zawiesia dopuszczalne obciążenie robocze maleje, bo rosną siły w cięgnach. Prawidłowo: „${correct}”.`,
+    'Kąt zawiesia większy = DOR mniejsze. Osprzęt do rodzaju ładunku.');
+  if(/drut splotki|rdzeń liny|splotka liny|zamocowania haka/.test(s))return R(
+    `Budowa liny: druty tworzą splotki, splotki nawinięte wokół rdzenia tworzą linę. Hak mocuje się tak, aby obciążenie szło osiowo i zabezpieczenie przed odkręceniem było kompletne. Prawidłowo: „${correct}”.`,
+    'Drut → splotka → rdzeń → lina. Hak mocowany osiowo i zabezpieczony.');
+  // --- Roboty ziemne / BHP wspólne dla koparek, koparkoładowarek i ładowarek ---
+  if(/przerwany przewód elektryczny|obszar jest pod napięciem/.test(s))return R(
+    `Na gruncie pod napięciem występuje napięcie krokowe: odchodzi się powoli drobnymi krokami, utrzymując stopy blisko siebie i ciągły kontakt z podłożem. Bieg i duże kroki zwiększają różnicę potencjałów między stopami. Prawidłowo: „${correct}”.`,
+    'Napięcie krokowe: drobne kroki, stopy razem.');
+  if(/bagnistym|podmokłym/.test(s))return R(
+    `Na terenie bagnistym lub podmokłym maszynę ustawia się na stabilnych, trwale połączonych podkładach, które rozkładają nacisk i zapobiegają zapadaniu oraz przewróceniu. Prawidłowo: „${correct}”.`,
+    'Bagno: maszyna na połączonych podkładach.');
+  if(/może być obsługiwana wyłącznie|podjąć pracę pod warunkiem|posiada uprawnienia|prawo jazdy właściwej kategorii/.test(s))return R(
+    `Maszynę obsługuje wyłącznie osoba po szkoleniu, z pozytywnym wynikiem sprawdzianu i uprawnieniami na ten typ maszyny; na drodze publicznej dodatkowo z prawem jazdy właściwej kategorii. Prawidłowo: „${correct}”.`,
+    'Obsługa maszyny = szkolenie + sprawdzian + uprawnienia na typ.');
+  if(/zagrożenia dla życia.*awaria|obowiązek przerwać pracę|powstrzymać się od wykonywania pracy|powstrzymać od wykonywania pracy/.test(s))return R(
+    `Przy bezpośrednim zagrożeniu życia, zdrowia, mienia lub środowiska pracownik wstrzymuje pracę i niezwłocznie zawiadamia przełożonego. Prawo powstrzymania się od pracy chroni pracownika, ale nie zwalnia z zawiadomienia. Prawidłowo: „${correct}”.`,
+    'Bezpośrednie zagrożenie: stop pracy + zawiadom przełożonego.');
+  if(/bezpośrednio odpowiedzialną za bezpieczną eksploatację|świadkiem wypadku/.test(s))return R(
+    `Za bezpieczną eksploatację maszyny bezpośrednio odpowiada operator. Świadek wypadku ma obowiązek udzielić pomocy ofiarom, powiadomić przełożonego i w razie potrzeby służby ratunkowe. Prawidłowo: „${correct}”.`,
+    'Operator odpowiada za maszynę; świadek wypadku pomaga i powiadamia.');
+  if(/strefę niebezpieczną|strefa 0/.test(s))return R(
+    `Strefa niebezpieczna to miejsce występowania zagrożeń dla zdrowia i życia; na budowie wyznacza się ją, ogradza i oznakowuje przeciw dostępowi osób postronnych. „Strefa 0” oznacza przestrzeń z atmosferą wybuchową. Prawidłowo: „${correct}”.`,
+    'Strefa niebezpieczna: wyznacz, ogrodź, oznakuj. Strefa 0 = wybuchowa.');
+  if(/pali się odzież/.test(s))return R(
+    `Człowieka z palącą się odzieżą trzeba zatrzymać, położyć na podłożu i gasić (koc gaśniczy, tarzanie), bo bieg podsyca płomienie. Potem wezwać pomoc i zabezpieczyć oparzenia. Prawidłowo: „${correct}”.`,
+    'Płonąca odzież: zatrzymaj, połóż, gaś. Nie pozwól biec.');
+  if(/zapobiegać zagrożeniom|obowiązki pracownika w zakresie bhp|czynnikami fizycznymi|złego stanu technicznego maszyny/.test(s))return R(
+    `Podstawowe obowiązki BHP to przestrzeganie przepisów, dbanie o stan maszyn i narzędzi oraz porządek; operator zapobiega zagrożeniom m.in. środkami ochrony indywidualnej. Rozlane smary, oleje i paliwa to czynniki fizyczne zagrożeń, a zły stan maszyny grozi urazami kończyn, tułowia i głowy. Prawidłowo: „${correct}”.`,
+    'BHP: przepisy + stan maszyn + porządek + ŚOI.');
+  if(/przerwach w jej pracy|przypadkowym uruchomieniem/.test(s))return R(
+    `W czasie przerw maszynę roboczą zabezpiecza się przed przypadkowym uruchomieniem i ruchem osprzętu: wyłączony napęd, opuszczony osprzęt, hamulec postojowy. Prawidłowo: „${correct}”.`,
+    'Przerwa: maszyna zabezpieczona przed przypadkowym ruchem.');
+  if(/przedmioty trudne do identyfikacji|niewybuchu/.test(s))return R(
+    `Przy przedmiotach trudnych do identyfikacji przerywa się roboty i zawiadamia nadzór; przy niewybuchu dodatkowo usuwa się ludzi ze strefy zagrożenia i powiadamia przełożonego oraz służby. Niczego nie dotyka się samodzielnie. Prawidłowo: „${correct}”.`,
+    'Niewybuch/nieznany przedmiot: stop, ludzie z dala, powiadom.');
+  if(/organizacji ruchu|pachołki|żółte sygnały|kierować ruchem|bezpieczeństwa ruchu drogowego|odzież o intensywnej widzialności klasy/.test(s))return R(
+    `Roboty w pasie drogowym oznakowuje się według Projektu Tymczasowej Organizacji Ruchu: pachołki czerwone/pomarańczowe, po zmierzchu świetlne, pojazdy robocze z żółtymi sygnałami błyskowymi, urządzenia BRD w kolorach biały/czerwony/żółty/czarny, widoczne w dzień i w nocy. Ruchem kieruje osoba z zaświadczeniem kursu, a przy drogach 2-pasmowych i autostradach obowiązuje odzież klasy III. Prawidłowo: „${correct}”.`,
+    'Pas drogowy: projekt organizacji ruchu, sygnały żółte, odzież III.');
+  if(/podejście.*od strony wysięgnika|wyjście ewakuacyjne|pas bezpieczeństwa jest uszkodzony|hełmu ochronnego|drzwi kabiny/.test(s))return R(
+    `Podejście od strony wysięgnika jest niebezpieczne, bo wysięgnik ogranicza pole widzenia operatora. Uszkodzony pas zgłasza się i nie zaczyna pracy do naprawy, hełm obowiązuje m.in. bez zamkniętej kabiny, a przy zablokowanych drzwiach używa się wyjścia ewakuacyjnego producenta. Prawidłowo: „${correct}”.`,
+    'Wysięgnik zasłania widok; pas sprawny albo stop; hełm bez kabiny.');
+  if(/miejsce wykonywania robót ziemnych|infrastruktury podziemnej|uzbrojenia terenu|robót przygotowawczych/.test(s))return R(
+    `Roboty ziemne zaczyna się od wytyczenia i oznakowania miejsca, rozpoznania uzbrojenia podziemnego (skrzynki hydrantowe, zasuwy, włazy) i przekopów kontrolnych, żeby nie uszkodzić sieci. Roboty przygotowawcze to m.in. usunięcie przeszkód i drzew oraz wytyczenie budowli. Prawidłowo: „${correct}”.`,
+    'Przed kopaniem: wytycz, oznakuj, sprawdź uzbrojenie przekopami.');
+  if(/kategorii gruntu|kategorie|stopnia trudności ich odspajania/.test(s))return R(
+    `Grunty dzieli się na 16 kategorii według trudności odspajania. Operator zna kategorię gruntu, bo od niej zależy bezpieczna odległość ustawienia maszyny i zasięg klina odłamu. Prawidłowo: „${correct}”.`,
+    'Grunty: 16 kategorii. Kategoria → odległość i klin odłamu.');
+  if(/wydajność maszyny/.test(s))return R(
+    `Wydajność maszyny do robót ziemnych to efekt pracy w jednostce czasu, wyrażany w objętości lub masie na czas, np. m³/h albo t/h. Prawidłowo: „${correct}”.`,
+    'Wydajność = efekt / czas, np. m³/h.');
+  if(/długim wysięgnikiem|głowicom obrotowo-wychylnym/.test(s))return R(
+    `Z długim wysięgnikiem stabilność zapewnia płynne sterowanie; gwałtowne ruchy powodują wibracje osprzętu i mogą uszkodzić maszynę. Metodę podsiębierną i przedsiębierną tą samą maszyną umożliwiają głowice obrotowo-wychylne. Prawidłowo: „${correct}”.`,
+    'Długi wysięgnik: płynnie. Pod-/przedsiębierna: głowica obrotowo-wychylna.');
+  if(/elementami łączącymi.*układu roboczego|nadwozia|maszyny podstawowej|mechanizm różnicowy|przeguby w układach napędowych|wewnętrzne koło|rozstaw osi|prześwit/.test(s))return R(
+    `Układ roboczy łączą sworznie, nadwozie to górna część maszyny, a maszyna podstawowa to nadwozie z podwoziem bez osprzętu. Mechanizm różnicowy pozwala kołom jednej osi obracać się z różnymi prędkościami (wewnętrzne wolniej na zakręcie), przeguby przekazują moment między wałami o nachylonych osiach, rozstaw osi wpływa na stabilność, a prześwit na jazdę w trudnym terenie. Prawidłowo: „${correct}”.`,
+    'Sworznie łączą, nadwozie na górze, różnicowy wyrównuje koła na zakręcie.');
+  if(/fotel|pasażer|inne osoby|pas bezpieczeństwa|lampa błyskowa.*zielonego/.test(s))return R(
+    `Fotel reguluje się do wagi operatora dla tłumienia drgań, ale nie podczas ruchu maszyny. Pasażer tylko na dodatkowym miejscu producenta. Pas bezpieczeństwa to najważniejszy element ochrony w kabinie, a zielona lampa błyskowa sygnalizuje m.in. jego poprawne zapięcie. Prawidłowo: „${correct}”.`,
+    'Fotel do wagi, nie w ruchu. Pas najważniejszy; zielona lampa = pas zapięty.');
+  if(/uszkodzenia ogumienia|docieranie maszyny|tryb skrętu|aws|kolumna obrotu|pas bezpieczeństwa należy wymienić/.test(s))return R(
+    `Uszkodzenie ogumienia grożące zagrożeniem oznacza przerwanie pracy. Docieranie to uzyskiwanie optymalnych luzów i równomiernego zużycia części. Po drogach publicznych stosuje się skręt kół przednich, AWS daje małe promienie skrętu, kolumna obrotu koparki nie wymaga obsługi operatora, a pas wymienia się po kolizji lub przewróceniu. Prawidłowo: „${correct}”.`,
+    'Ogumienie uszkodzone = stop. AWS = mały promień skrętu.');
+  if(/pozycji transportowej|środku transportowym|postoju magazynowego|podczas transportu maszyny|obsługi magazynowej|przed magazynowaniem koła/.test(s))return R(
+    `Po drogach publicznych maszyna jedzie w pozycji transportowej, za jej umiejscowienie i zabezpieczenie na środku transportowym odpowiada przewoźnik, a w narzędziu roboczym nie przewozi się przedmiotów. Magazynowanie to oczyszczenie z brudu i korozji, odciążenie kół przeciw odkształceniom opon i ochrona przed korozją. Prawidłowo: „${correct}”.`,
+    'Transport: pozycja transportowa, odpowiada przewoźnik. Magazyn: czysto, odciążone koła.');
+  if(/cykl rozładunku|łyżka ładowarki podczas transportu|pusta łyżka|dobór odpowiedniej łyżki|odśnieżarki wirnikowej|łyżka z|chwytaka|mechanizm prostowodowy|kabina operatora w nadwoziu|układów napędowych.*ładowarek/.test(s))return R(
+    `Łyżkę przewozi się zamkniętą i nisko (ok. 30–50 cm, pusta w terenie ok. 0,5 m), a podnoszenie do rozładunku zaczyna się przy zbliżaniu do środka transportu lub hałdy. Dobór łyżki zależy od materiału i zadania, nie od prędkości maksymalnej; odśnieżarka wirnikowa wygrywa przy dużej ilości śniegu i dalekim odrzucie. Mechanizm prostowodowy utrzymuje pozycję łyżki przy podnoszeniu. Prawidłowo: „${correct}”.`,
+    'Łyżka nisko i zamknięta; dobór do materiału, nie do prędkości.');
+  if(/pracy w wodzie|oczyszczenia.*przeguby/.test(s))return R(
+    `Po pracy w wodzie przeguby i elementy mające kontakt z wodą czyści się i smaruje, żeby woda i zanieczyszczenia nie przyspieszyły korozji i zużycia. Prawidłowo: „${correct}”.`,
+    'Po wodzie: oczyść i przesmaruj przeguby.');
+  if(/nad włączoną linią energetyczną|bezpieczną odległość.*linii|odległość.*linii wysokiego napięcia/.test(s))return R(
+    `Ładunków nie przenosi się nad włączoną linią energetyczną, a bezpieczną odległość poziomą wyznacza się między najbliższym skrajnym przewodem pod napięciem a najbliższym elementem żurawia lub ładunku. Łuk elektryczny może przeskoczyć bez dotknięcia przewodu. Prawidłowo: „${correct}”.`,
+    'Linia energetyczna: nie nad nią; odległość od skrajnego przewodu.');
+  if(/masa ładunku|masa \d+|składającego się z \d+ opakowań/.test(s))return R(
+    `Masa całkowita to liczba opakowań pomnożona przez masę jednego opakowania. Dla danych z pytania: „${correct}”. Do masy ładunku dolicza się masę zawiesia przy sprawdzaniu udźwigu.`,
+    `Opakowania × masa sztuki = ${correct}.`);
+  if(/zaświadczeń kwalifikacyjnych do obsługi nie wymaga się|napęd ręczny/.test(s))return R(
+    `Zaświadczeń kwalifikacyjnych nie wymaga się tylko, gdy wszystkie mechanizmy urządzenia mają napęd ręczny — nie ma wtedy napędu mechanicznego, którego obsługa wymaga kwalifikacji. Prawidłowo: „${correct}”.`,
+    'Wyjątek: wszystkie mechanizmy o napędzie ręcznym.');
+  if(/zmiana parametrów technicznych|modernizacja/.test(s))return R(
+    `Zmiana parametrów technicznych lub konstrukcji urządzenia to modernizacja: zmienia charakterystykę bezpieczeństwa, więc wymaga uprawnionego zakładu, dokumentacji i decyzji dozoru. Prawidłowo: „${correct}”.`,
+    'Zmiana parametrów/konstrukcji = modernizacja.');
+  if(/elektronicznym wyświetlaczem|wskazania ogranicznika/.test(s))return R(
+    `Rysunek skali 0–120% na wyświetlaczu żurawia to wskazanie ogranicznika obciążenia: pokazuje, jaki procent dopuszczalnego momentu obciążenia jest wykorzystany. Prawidłowo: „${correct}”.`,
+    'Skala procentowa na wyświetlaczu = ogranicznik obciążenia.');
+  if(/wysięg żurawia wieżowego to|rysunku żurawia wynika|w oparciu o poniższy rysunek/.test(s))return R(
+    `Wymiary żurawia odczytujesz z rysunku względem osi obrotu: wysięg to pozioma odległość osi obrotu do osi haka, przeciwwysięgnik mierzy się od osi obrotu w przeciwną stronę. Dla rysunku z pytania prawidłowe jest: „${correct}”.`,
+    'Rysunek żurawia: wszystko mierz od osi obrotu.');
+  if(/kontrolę wzrokową|kontrolą wzrokową/.test(s))return R(
+    `Kontrolę wzrokową cięgien nośnych i urządzeń chwytających obsługujący przeprowadza przed każdym rozpoczęciem pracy — uszkodzenie wykryte po podniesieniu ładunku jest już za późne. Prawidłowo: „${correct}”.`,
+    'Kontrola cięgien: przed każdym rozpoczęciem pracy.');
+  if(/operatorowi zabrania się/.test(s))return R(
+    `Operatorowi zabrania się m.in. sprawdzania łączników krańcowych z obciążeniem: próba zabezpieczeń odbywa się bez ładunku, żeby zadziałanie ogranicznika nie stworzyło zagrożenia. Prawidłowo: „${correct}”.`,
+    'Krańcowe sprawdzaj bez obciążenia — z obciążeniem zabronione.');
+  if(/opis poniższego rysunku|tabeli wynika|kącie β|kątem β|kąta β/.test(s))return R(
+    `Rysunek/tabelę czytaj element po elemencie: sygnały ręczne mają ustalone znaczenie (góra, dół, powoli, odjechać, stop, STOP niebezpieczeństwo), tabela pokazuje liczbę biegów mechanizmu, a masa dopuszczalna przy kącie β maleje wraz ze wzrostem kąta. Prawidłowo: „${correct}”.`,
+    'Rysunek/tabela: odczyt dla dokładnie podanego wariantu.');
+  if(/przepisy bhp nakazują|przerw w jej pracy/.test(s))return R(
+    `W czasie przerw maszynę roboczą zabezpiecza się przed przypadkowym uruchomieniem przez osoby postronne: wyłączony napęd, opuszczony osprzęt, hamulec postojowy. Prawidłowo: „${correct}”.`,
+    'Przerwa: maszyna zabezpieczona przed przypadkowym uruchomieniem.');
+  if(/oznakowania robót.*pod ruchem|wygrodzania robót|optycznego wygradzania|powinien wysyłać/.test(s))return R(
+    `Oznakowanie robót „pod ruchem” określa Projekt Tymczasowej Organizacji Ruchu. Do optycznego wygradzania służą pachołki czerwone lub pomarańczowe, po zmierzchu z białymi odblaskami, a pojazd roboczy wysyła żółte sygnały błyskowe. Prawidłowo: „${correct}”.`,
+    'Roboty pod ruchem: projekt organizacji, pachołki, żółte błyski.');
+  if(/wchodzić i wychodzić|trzy punkty kontaktu/.test(s))return R(
+    `Na maszynę wchodzi się i schodzi twarzą do maszyny, zachowując trzy punkty kontaktu (dwie ręce i noga albo dwie nogi i ręka). Nie skacze się z maszyny. Prawidłowo: „${correct}”.`,
+    'Wchodzenie: twarzą do maszyny, trzy punkty kontaktu.');
+  if(/kategorię gruntu|kategorii gruntu/.test(s))return R(
+    `Kategorię gruntu operator zna po to, aby obliczyć bezpieczną odległość ustawienia maszyny i zasięg klina odłamu — słabszy grunt to większa strefa zagrożenia przy wykopie. Prawidłowo: „${correct}”.`,
+    'Kategoria gruntu → odległość maszyny i klin odłamu.');
+  if(/metodą podsiębierną i przedsiębierną/.test(s))return R(
+    `Pracę metodą podsiębierną i przedsiębierną tą samą maszyną umożliwiają głowice obrotowo-wychylne, które zmieniają ustawienie osprzętu bez przebudowy układu roboczego. Prawidłowo: „${correct}”.`,
+    'Pod-/przedsiębierna: głowica obrotowo-wychylna.');
+  if(/najważniejszym elementem wyposażenia kabiny/.test(s))return R(
+    `Najważniejszym elementem bezpieczeństwa w kabinie jest pas bezpieczeństwa: przy przewróceniu maszyny utrzymuje operatora w strefie chronionej przez ROPS. Prawidłowo: „${correct}”.`,
+    'Kabina: pas bezpieczeństwa najważniejszy.');
+  if(/przejazd maszyną po drogach publicznych|jazdy maszyną.*drodze publicznej/.test(s))return R(
+    `Po drogach publicznych maszyna porusza się w pozycji transportowej, a operator musi mieć prawo jazdy właściwej kategorii, uprawnienia na maszynę i ubezpieczenie OC. Prawidłowo: „${correct}”.`,
+    'Droga publiczna: pozycja transportowa + prawo jazdy + uprawnienia + OC.');
+  if(/mechanizmem różnicowym w czasie pokonywania zakrętów/.test(s))return R(
+    `Na zakręcie koło wewnętrzne pokonuje krótszą drogę, więc obraca się wolniej niż zewnętrzne — mechanizm różnicowy pozwala na tę różnicę prędkości bez szarpania i zużycia opon. Prawidłowo: „${correct}”.`,
+    'Zakręt: koło wewnętrzne wolniej niż zewnętrzne.');
+  if(/łyżka wysokowysypowa/.test(s))return R(
+    `Łyżka wysokowysypowa podnosi punkt wysypu, więc sprawdza się przy załadunku materiałów na środki transportu o wysokich burtach. Prawidłowo: „${correct}”.`,
+    'Wysokowysypowa = wysokie burty środka transportu.');
   return null;
 }
 

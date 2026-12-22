@@ -1,3 +1,15 @@
+## 7.9.0 — ULTRA: wszystkie pomysły naraz + wyjaśnienia bez fallbacku
+- Wyjaśnienia: dodano kilkadziesiąt konkretnych reguł tematycznych (żurawie, roboty ziemne, BHP, ładowarki) — liczba pytań z ogólnym wyjaśnieniem „Odpowiedź na pytanie…” spadła z 344 do 0 we wszystkich modułach (2098 pytań).
+- Nowy ekran „🛸 ULTRA”: pijawki (4+ błędów), miks przeplatany działami, pułapki językowe, przyczyny błędów z sesjami naprawczymi, plan wyrównania backlogu SRS, rekordy i elastyczny cel tygodniowy.
+- Sprint liczb z głowy (wpisywanie wartości bez ABC) i sprint prawda/fałsz na pułapkach, z rekordami.
+- Interaktywna checklista obsługi codziennej dla każdego modułu (kroki w kolejności, losowe usterki do wykrycia, druk), dziennik symulatora komisji OTC, cloze z liczbami formuły OTC oraz karty ustne dla ładowarek (6 kart).
+- Raport ULTRA po każdej sesji: wynik, porównanie z poprzednią, przyczyny błędów, rozbicie na działy i przyciski „co dalej” (napraw błędy / SRS / kopiuj raport).
+- Wyszukiwarka bez polskich znaków, zgłoszenia błędów pytań z eksportem, eksport kart ustnych/OTC, raport A4 na egzamin.
+- Dostępność: ikony ✓/✗ przy odpowiedziach (nie tylko kolor), komunikaty aria-live, fokus na nagłówku panelu, preset placu budowy, druga szansa (błędne pytanie wraca w sesji), fuzz terminów SRS ±10% (opcjonalnie).
+- Bezpieczeństwo danych: pełna kopia WSZYSTKIEGO (moduły, Akademia, daty egzaminów, plan dnia, preferencje; bez tokenu Gista) z podglądem i walidacją importu, kopia szyfrowana hasłem AES-GCM, kwarantanna uszkodzonego JSON zamiast cichej utraty postępu, ochrona zapisu przed pełną pamięcią, migawka i potwierdzenie przed pobraniem z Gista, przycisk usunięcia tokenu, pamięć trwała PWA, test integralności bazy.
+- Skróty PWA w manifeście (SRS, symulator, OTC, ULTRA), leniwe obrazki pytań, usunięty duplikat obrazka w cache service workera.
+- Treść pytań, klucze odpowiedzi i model SRS bez zmian; nowe dane w state.ultra.
+
 ## 7.8.1 — Poprawka zapisu notatki
 - Naprawiono błąd „Cannot read properties of undefined (reading 'id')” przy otwieraniu Ustawień po zakończeniu sesji: zapis notatki sprawdza teraz, czy istnieje bieżące pytanie, i po cichu pomija zapis, gdy go nie ma.
 - Autozapis notatki przy wejściu w Ustawienia/Synchronizację działa bez wyskakującego alertu i zapisuje tylko faktyczne zmiany; przycisk „Zapisz” przy pytaniu działa jak dotąd.
