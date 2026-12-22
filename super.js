@@ -1,9 +1,9 @@
-/* UDT Trainer 7.9.0 — Centrum PRO: maksymalna warstwa nauki.
+/* UDT Trainer 7.9.1 — Centrum PRO: maksymalna warstwa nauki.
    Zasada: nie zmienia treści pytań, kluczy odpowiedzi ani modelu SRS.
    Nowe dane żyją w state.super (bieżący moduł) i osobnych kluczach kopii. */
 (function(){
 'use strict';
-const SUPER_VERSION='7.9.0';
+const SUPER_VERSION='7.9.1';
 let pendingConfidence=null, flashPool=[], flashIdx=0, flashRevealed=false;
 let pomodoro={left:25*60,total:25*60,timer:null,running:false,phase:'nauka'};
 let wakeLock=null;

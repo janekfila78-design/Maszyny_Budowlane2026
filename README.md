@@ -2,7 +2,7 @@
 
 Mobilna aplikacja PWA do nauki pytań teoretycznych oraz przygotowania do części praktycznej egzaminów operatorów. Działa offline i zapisuje postępy lokalnie.
 
-## Wersja bieżąca: 7.9.0 — ULTRA: wszystkie pomysły naraz
+## Wersja bieżąca: 7.9.1 — ULTRA: wszystkie pomysły naraz
 
 ### Najważniejsze funkcje
 - pytania ABC dla żurawi, koparek, koparkoładowarek i ładowarek,

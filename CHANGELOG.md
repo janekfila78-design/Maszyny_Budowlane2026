@@ -1,4 +1,4 @@
-## 7.9.0 — ULTRA: wszystkie pomysły naraz + wyjaśnienia bez fallbacku
+## 7.9.1 — ULTRA: wszystkie pomysły naraz + wyjaśnienia bez fallbacku
 - Wyjaśnienia: dodano kilkadziesiąt konkretnych reguł tematycznych (żurawie, roboty ziemne, BHP, ładowarki) — liczba pytań z ogólnym wyjaśnieniem „Odpowiedź na pytanie…” spadła z 344 do 0 we wszystkich modułach (2098 pytań).
 - Nowy ekran „🛸 ULTRA”: pijawki (4+ błędów), miks przeplatany działami, pułapki językowe, przyczyny błędów z sesjami naprawczymi, plan wyrównania backlogu SRS, rekordy i elastyczny cel tygodniowy.
 - Sprint liczb z głowy (wpisywanie wartości bez ABC) i sprint prawda/fałsz na pułapkach, z rekordami.

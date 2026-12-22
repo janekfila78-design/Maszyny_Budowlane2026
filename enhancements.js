@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.9.0';
+const UDT_VERSION='7.9.1';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -1307,7 +1307,7 @@ function specificExplanation(q,correct){
   if(/grunt\w* kategorii|kategorii gruntu|spulchnieni/.test(s))return R(
     `Kategoria gruntu określa trudność odspajania: grunty lekkie (kategoria I) kopie się bez spulchniania, twardsze wymagają spulchnienia lub innego osprzętu. Prawidłowo: „${correct}”.`,
     'Wyższa kategoria gruntu = trudniejsze odspajanie.');
-  // --- 7.9.0: konkretne wyjaśnienia dla pytań z dawnym ogólnym fallbackiem ---
+  // --- 7.9.1: konkretne wyjaśnienia dla pytań z dawnym ogólnym fallbackiem ---
   if(/masa \d+ (kartonów|opakowań)|masa netto|metr sześcienny stali|pasmo|pasmach liny/.test(s))return R(
     `To zadanie rachunkowe: masę całkowitą liczysz jako liczbę sztuk × masa jednej sztuki, a przy linach obciążenie dzieli się na pasma. Dla wody 1000 l ≈ 1000 kg, a 1 m³ stali waży w przybliżeniu 8 t. Wynik dla danych z pytania: „${correct}”.`,
     `Licz, nie zgaduj: sztuki × masa / pasma → ${correct}.`);
@@ -1568,7 +1568,7 @@ function specificExplanation(q,correct){
     `Operatorowi zabrania się m.in. sprawdzania łączników krańcowych z obciążeniem: próba zabezpieczeń odbywa się bez ładunku, żeby zadziałanie ogranicznika nie stworzyło zagrożenia. Prawidłowo: „${correct}”.`,
     'Krańcowe sprawdzaj bez obciążenia — z obciążeniem zabronione.');
   if(/opis poniższego rysunku|tabeli wynika|kącie β|kątem β|kąta β/.test(s))return R(
-    `Rysunek/tabelę czytaj element po elemencie: sygnały ręczne mają ustalone znaczenie (góra, dół, powoli, odjechać, stop, STOP niebezpieczeństwo), tabela pokazuje liczbę biegów mechanizmu, a masa dopuszczalna przy kącie β maleje wraz ze wzrostem kąta. Prawidłowo: „${correct}”.`,
+    `Im większy kąt β (rozwarcia cięgien zawiesia), tym większa siła w każdym cięgnie przy tej samej masie ładunku, więc dopuszczalna masa maleje — przy 65° podnoszenie jest już niedozwolone. Dla kąta z pytania: „${correct}”.`,
     'Rysunek/tabela: odczyt dla dokładnie podanego wariantu.');
   if(/przepisy bhp nakazują|przerw w jej pracy/.test(s))return R(
     `W czasie przerw maszynę roboczą zabezpiecza się przed przypadkowym uruchomieniem przez osoby postronne: wyłączony napęd, opuszczony osprzęt, hamulec postojowy. Prawidłowo: „${correct}”.`,
@@ -1634,7 +1634,16 @@ function teachingExplanation(q){
   } else if(/obsług[aię] codzienn/.test(all)&&/usterk|pęknię|niesprawn|stwierdził/.test(all)){
     why=`Obsługa codzienna ma wykryć usterkę przed pracą, a wykryta niesprawność oznacza stop: żuraw uznaje się za niesprawny i zaprzestaje pracy. Samo zgłoszenie konserwatorowi lub kierownikowi nie pozwala dalej pracować. Prawidłowo: „${correct}”.`;
     memory='Usterka na obsłudze codziennej = stop pracy, nie „zgłoś i jedź dalej”.';
-  } else if(/samopowrotnoś|dźwigni sterując/.test(all)){
+  } else if(/posadowienie żurawia musi być wykonane/.test(all)){
+    why='Posadowienie żurawia wykonuje się zgodnie z wymaganiami instrukcji eksploatacji producenta — to ona określa fundament, torowisko, kotwienie i warunki podłoża dla danej konfiguracji. Prawidłowo: „'+correct+'”.';
+    memory='Posadowienie = instrukcja eksploatacji producenta.';
+  } else if(/kojarzenie ruchów obrotu i jazdy/.test(all)){
+    why='Jednoczesny obrót i jazda całego żurawia po torowisku są niedopuszczalne: łączą siły dynamiczne obrotu z ruchem po torze, obciążają konstrukcję i torowisko oraz odbierają kontrolę nad ładunkiem. Prawidłowo: „'+correct+'”.';
+    memory='Obrót + jazda po torowisku = niedopuszczalne.';
+  } else if(/wchodzenia i schodzenia z maszyny zabronione/.test(all)){
+    why='Przy wchodzeniu i schodzeniu z maszyny nie wolno używać dźwigni sterującej jako wsparcia: pociągnięcie dźwigni może uruchomić ruch roboczy. Trzymaj się uchwytów i stopni, zachowując trzy punkty kontaktu. Prawidłowo: „'+correct+'”.';
+    memory='Wchodzenie: uchwyty i stopnie, nigdy dźwignia sterująca.';
+  } else if(/samopowrotnoś/.test(all)){
     why='Samopowrotność dźwigni sterujących oznacza, że po puszczeniu dźwignia sama wraca do położenia zerowego (neutralnego), więc ruch roboczy ustaje. Nie wraca do ostatniego zasterowanego położenia ani do położenia najmniejszej prędkości.';
     memory='Puść dźwignię → sama wraca do zera → ruch ustaje.';
   } else if(/mechanizm obrotu/.test(all)&&/obrót|obraca/.test(stem.toLowerCase())){
