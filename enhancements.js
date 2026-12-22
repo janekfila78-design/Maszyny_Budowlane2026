@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.6.2';
+const UDT_VERSION='7.6.3';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -225,7 +225,11 @@ window.backToMenu=function(){document.getElementById('syncPanel')?.classList.add
 let __searchCacheMachine=null,__searchCache=[];
 function buildSearchCache(){if(__searchCacheMachine===activeMachine&&__searchCache.length===QUESTIONS.length)return;__searchCacheMachine=activeMachine;__searchCache=QUESTIONS.map(q=>({q,text:(String(q.id)+' '+clean(q.q)+' '+q.a.map(clean).join(' ')).toLowerCase()}))}
 const originalRenderQuestionBrowser=window.renderQuestionBrowser;
-window.renderQuestionBrowser=function(){buildSearchCache();const inp=document.getElementById('questionSearch'),sel=document.getElementById('questionStatus');if(!inp||!sel)return;const term=clean(inp.value).toLowerCase(),status=sel.value;let list=__searchCache.filter(x=>!term||x.text.includes(term)).map(x=>x.q);if(status==='notes')list=list.filter(q=>state.notes[q.id]);else if(status==='favorites')list=list.filter(q=>state.favorites.includes(q.id));else if(status!=='all')list=list.filter(q=>questionStatus(q)===status);document.getElementById('questionList').innerHTML=list.slice(0,300).map(q=>{const st=questionStatus(q),x=state.stats[q.id],score=x?`${Math.round(x.correct/x.attempts*100)}%`:'—';return `<div class="q-row" onclick="openQuestionDetail(${q.id})"><span class="q-dot ${st}"></span><div class="q-preview"><b>${state.favorites.includes(q.id)?'★ ':''}Pytanie ${q.id}${state.notes[q.id]?' 📝':''}</b><span>${escapeHtml(clean(q.q))}</span></div><b>${score}</b></div>`}).join('')+(list.length>300?`<p class="small">Pokazano pierwsze 300 z ${list.length} wyników — zawęź wyszukiwanie.</p>`:'')}
+// 7.6.3: lista bazy bez ucinania do 300 — porcje po 100 z przyciskami
+// „Pokaż więcej” / „Pokaż wszystkie”, licznik „Pokazano X z Y”.
+// Filtr „W trakcie” = status 'learning' z questionStatus() (żółta kropka).
+let __browserLimit=100,__browserKey='';
+window.renderQuestionBrowser=function(more){buildSearchCache();const inp=document.getElementById('questionSearch'),sel=document.getElementById('questionStatus');if(!inp||!sel)return;const term=clean(inp.value).toLowerCase(),status=sel.value,key=activeMachine+'|'+status+'|'+term;if(key!==__browserKey){__browserKey=key;__browserLimit=100}if(more==='all')__browserLimit=Infinity;else if(more)__browserLimit+=200;let list=__searchCache.filter(x=>!term||x.text.includes(term)).map(x=>x.q);if(status==='notes')list=list.filter(q=>state.notes[q.id]);else if(status==='favorites')list=list.filter(q=>state.favorites.includes(q.id));else if(status!=='all')list=list.filter(q=>questionStatus(q)===status);const shown=Math.min(__browserLimit,list.length);const rows=list.slice(0,shown).map(q=>{const st=questionStatus(q),x=state.stats[q.id],score=x&&(Number(x.attempts)||0)>0?`${Math.round(x.correct/x.attempts*100)}%`:'—';return `<div class="q-row" onclick="openQuestionDetail(${q.id})"><span class="q-dot ${st}"></span><div class="q-preview"><b>${state.favorites.includes(q.id)?'★ ':''}Pytanie ${q.id}${state.notes[q.id]?' 📝':''}</b><span>${escapeHtml(clean(q.q))}</span></div><b>${score}</b></div>`}).join('');let foot='';if(!list.length)foot='<p class="small">Brak pytań dla tego wyszukiwania i statusu.</p>';else if(shown<list.length)foot=`<p class="small">Pokazano ${shown} z ${list.length} wyników.</p><div class="row"><button class="secondary" onclick="renderQuestionBrowser(true)">Pokaż więcej (zostało ${list.length-shown})</button><button class="secondary" onclick="renderQuestionBrowser('all')">Pokaż wszystkie ${list.length}</button></div>`;else foot=`<p class="small">Pokazano wszystkie ${list.length} wyników.</p>`;document.getElementById('questionList').innerHTML=rows+foot}
 
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showQuestionBrowser();setTimeout(()=>document.getElementById('questionSearch')?.focus(),0)}});
 

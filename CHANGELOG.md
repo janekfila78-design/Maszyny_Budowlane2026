@@ -1,3 +1,7 @@
+## 7.6.3 — Baza pytań: filtr „W trakcie” i pełna lista
+- W filtrze statusu Bazy dodano brakującą opcję „W trakcie” (żółta kropka, status `learning`) — zgodnie z legendą: opanowane, w trakcie, trudne, nieprzerobione.
+- Lista Bazy nie ucina już wyników do pierwszych 300: pokazuje porcje po 100 z licznikiem „Pokazano X z Y” oraz przyciskami „Pokaż więcej” i „Pokaż wszystkie”, więc da się dojść do każdego pytania (np. wszystkich 949 żurawiowych).
+
 ## 7.6.2 — Wyjaśnienia dopasowane do treści pytania
 - Klasyfikacja działu wyjaśnienia oparta na treści pytania (nie na błędnych odpowiedziach) — koniec wyjaśnień o podwieszaniu ładunku przy pytaniach o mechanizmy, klin odłamu czy gaszenie pożaru.
 - Nowa warstwa konkretnych wyjaśnień tematycznych: mechanizmy i zabezpieczenia żurawia (m.in. zerwanie liny wodzącej — pyt. 352), diagram udźwigu z odejmowaniem osprzętu, zawiesia i kąt cięgien (max 120°), wiatr i pozycja wolnowiatrowa, podnoszenie osób, praca kolizyjna, pierwsza pomoc i AED, linie elektroenergetyczne, klin odłamu i wykopy, ROPS/FOPS, dokumenty (IBWR/BIOZ/instrukcja), układy maszyn ziemnych i technologia robót.
