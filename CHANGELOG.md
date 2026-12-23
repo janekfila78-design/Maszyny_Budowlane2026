@@ -1,3 +1,9 @@
+## 7.9.3 — Weryfikacja bazy żurawi z PDF pytań egzaminacyjnych
+- Porównano moduł żurawi (949 pytań) z PDF „Pytania egzaminacyjne — żurawie wieżowe i szybkomontujące” (949 pytań, naprawione kodowanie fontów): treść i warianty zgodne, PDF nie oznacza klucza poprawnej odpowiedzi.
+- Pyt. 343: uzupełniono uciętą odpowiedź d o „wyłącznika krańcowego mechanizmu zmiany wysięgu” (też w correctText).
+- Pyt. 579: uzupełniono uciętą odpowiedź d o „właściwego kierunku” (też w correctText).
+- Pyt. 536: poprawiono „kabinieoperatora” na „kabinie operatora”; pyt. 877, 893, 901, 929, 937: symbol „a” poprawiono na „α”.
+
 ## 7.9.2 — Wyjaśnienia konkretne, nie szablonowe
 - Odpowiedzi złożone (120 pytań żurawi, np. pyt. 357 o zmianie wysięgu) nie dostają już szablonu „Tu nie wystarczy jeden wariant…”. Wyjaśnienie zaczyna się od mechanizmu/zasady z pytania, wymienia każdy składnik kompletu i nazywa wariant spoza kompletu wraz z powodem odrzucenia.
 - Pyt. 357: wysięg zmienia wózek wodzaka na wysięgniku poziomym albo zmiana kąta wysięgnika wychylnego; jazda żurawia zmienia położenie całego żurawia, nie wysięg względem osi obrotu. Etykieta działu poprawiona na „Mechanizmy żurawia”.

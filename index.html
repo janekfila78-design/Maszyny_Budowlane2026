@@ -7,12 +7,12 @@
 <meta name="description" content="Trener egzaminacyjny operatora — żurawie, koparki, koparkoładowarki i ładowarki">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>UDT Trainer 7.9.2 — Akademia Żurawia</title>
-<link rel="stylesheet" href="style.css?v=7.9.2-wyjasnienia">
+<title>UDT Trainer 7.9.3 — Akademia Żurawia</title>
+<link rel="stylesheet" href="style.css?v=7.9.3-weryfikacja-pdf">
 </head>
 <body>
 <div class="app">
-<div class="card toolbar"><div><h1 id="appTitle">UDT Trainer 7.9.2</h1><div id="appSubtitle" class="small"></div></div><div class="top-actions"><button class="secondary" onclick="showMachinePicker()" title="Zmień moduł">🧩 <span class="module-label" id="moduleButtonLabel">Moduły</span></button><button id="themeBtn" class="secondary iconbtn" onclick="toggleTheme()" title="Zmień motyw">☀️</button></div></div>
+<div class="card toolbar"><div><h1 id="appTitle">UDT Trainer 7.9.3</h1><div id="appSubtitle" class="small"></div></div><div class="top-actions"><button class="secondary" onclick="showMachinePicker()" title="Zmień moduł">🧩 <span class="module-label" id="moduleButtonLabel">Moduły</span></button><button id="themeBtn" class="secondary iconbtn" onclick="toggleTheme()" title="Zmień motyw">☀️</button></div></div>
 <div id="runtimeError" class="error-banner" role="alert"></div>
 <div id="ultraLive" class="sr-only" aria-live="polite"></div>
 <div id="machinePicker" class="card machine-picker hidden">
@@ -122,9 +122,9 @@
 <div id="stats" class="card hidden"><div class="toolbar"><h1>Statystyki</h1><button class="secondary" onclick="hideStats()">Zamknij</button></div><div id="statsBody"></div><div class="row" style="margin-top:12px"><button class="danger" onclick="resetProgress()">Wyzeruj wszystkie postępy</button></div></div>
 <div id="browser" class="card hidden"><div class="toolbar"><h1>Baza 949 pytań</h1><button class="secondary" onclick="backToMenu()">Zamknij</button></div><div class="grid"><div class="field"><label>Szukaj po numerze lub treści</label><input id="questionSearch" placeholder="np. 415 albo ogranicznik" oninput="renderQuestionBrowser()"></div><div class="field"><label>Status</label><select id="questionStatus" onchange="renderQuestionBrowser()"><option value="all">Wszystkie</option><option value="unseen">Nieprzerobione</option><option value="mastered">Opanowane</option><option value="learning">W trakcie</option><option value="hard">Trudne</option><option value="notes">Z notatkami</option><option value="favorites">Ulubione</option></select></div></div><p class="small">🟢 opanowane • 🟡 w trakcie • 🔴 trudne • szary — nieprzerobione</p><div id="questionList" class="q-list"></div></div>
 <div id="questionDetail" class="card hidden"></div>
-<div id="diagnostics" class="card hidden"><div class="toolbar"><div><h1>Diagnostyka</h1><div class="small">Automatyczny test najważniejszych elementów aplikacji.</div></div><button class="secondary" onclick="backToMenu()">Zamknij</button></div><div class="version-pill">Wersja 7.9.2</div><div id="diagnosticsBody" class="diag-list"></div><div class="row diag-actions"><button onclick="runDiagnostics()">Uruchom test ponownie</button><button class="secondary" onclick="copyDiagnostics()">Kopiuj wynik</button></div></div>
+<div id="diagnostics" class="card hidden"><div class="toolbar"><div><h1>Diagnostyka</h1><div class="small">Automatyczny test najważniejszych elementów aplikacji.</div></div><button class="secondary" onclick="backToMenu()">Zamknij</button></div><div class="version-pill">Wersja 7.9.3</div><div id="diagnosticsBody" class="diag-list"></div><div class="row diag-actions"><button onclick="runDiagnostics()">Uruchom test ponownie</button><button class="secondary" onclick="copyDiagnostics()">Kopiuj wynik</button></div></div>
 <div id="achievements" class="card hidden"><div class="toolbar"><h1>Osiągnięcia</h1><button class="secondary" onclick="backToMenu()">Zamknij</button></div><div id="achievementSummary" class="small" style="margin-bottom:12px"></div><div id="badgeGrid" class="badge-grid"></div></div>
-<div class="footer">UDT Trainer 7.9.2 — Akademia Żurawia offline.</div>
+<div class="footer">UDT Trainer 7.9.3 — Akademia Żurawia offline.</div>
 </div>
 <div id="imageModal" class="modal hidden" onclick="closeImage()"><button class="secondary" onclick="closeImage()">✕</button><img id="modalImg" alt="Powiększony rysunek"></div>
 <script defer src="crane_questions_1.js"></script>
@@ -138,15 +138,15 @@
 <script defer src="oral_tasks.js?v=6.4.0-exam-date"></script>
 <script defer src="technology_tasks.js?v=6.4.0-exam-date"></script>
 <script defer src="crane_academy.js?v=7.0.0-cranes"></script>
-<script defer src="app.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="oral_trainer.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="oral_ai.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="academy.js?v=7.9.2-wyjasnienia"></script>
+<script defer src="app.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="oral_trainer.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="oral_ai.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="academy.js?v=7.9.3-weryfikacja-pdf"></script>
 <script defer src="crane_trainers.js?v=7.0.0-cranes"></script>
-<script defer src="enhancements.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="otc_cards.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="udt4.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="super.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="mega.js?v=7.9.2-wyjasnienia"></script>
-<script defer src="ultra.js?v=7.9.2-wyjasnienia"></script>
+<script defer src="enhancements.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="otc_cards.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="udt4.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="super.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="mega.js?v=7.9.3-weryfikacja-pdf"></script>
+<script defer src="ultra.js?v=7.9.3-weryfikacja-pdf"></script>
 </html>
