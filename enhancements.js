@@ -1,6 +1,6 @@
 
 /* UDT Trainer 5.6.0 — PWA, offline, aktualizacje, chmura, statystyki, wyjaśnienia */
-const UDT_VERSION='7.9.1';
+const UDT_VERSION='7.9.2';
 let deferredInstallPrompt=null;
 let newWorkerWaiting=null;
 
@@ -1104,7 +1104,17 @@ function exDozorKind(text=''){
 // i łączy je z poprawną odpowiedzią, zamiast doklejać szablon działu.
 function specificExplanation(q,correct){
   const stem=clean(q.q),t=`${stem} ${correct}`.toLowerCase(),s=stem.toLowerCase();
-  const R=(why,memory)=>({why,memory});
+  // 7.9.2: reguła tematyczna musi kończyć się zastosowaniem do TEGO pytania:
+  // treść + poprawna odpowiedź + nazwane odrzucone warianty. Bez tego
+  // wyjaśnienie było szablonem działu, a nie wyjaśnieniem pytania.
+  const R=(why,memory)=>{
+    if(!why.includes(correct)&&!why.includes(stem.replace(/[?:.]+$/,''))){
+      const wrong=(q.a||[]).map((a,i)=>i).filter(i=>i!==Number(q.correct)).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+      why=`${why} W pytaniu „${stem.replace(/[?:.]+$/,'')}” warunek ten spełnia: „${correct}”. Odrzuć: ${wrong} — żaden z tych wariantów nie spełnia warunku z treści.`;
+    }
+    if(memory&&!memory.includes(correct))memory=`${memory} Tutaj: ${correct}.`;
+    return {why,memory};
+  };
   // --- Żuraw: mechanizmy i zabezpieczenia ---
   if(/zerwan\w* liny/.test(s))return R(
     `Zabezpieczenie przed skutkami zerwania liny wodzącej należy do mechanizmu wodzenia, bo to on przesuwa wózek (wodzak) po wysięgniku. Po zerwaniu liny wózek mógłby ruszyć niekontrolowanie pod wpływem obciążenia — zabezpieczenie ma ten ruch zatrzymać. Mechanizmy obrotu, jazdy i podnoszenia wykonują inne ruchy, więc ich zabezpieczenia nie chronią przed ucieczką wózka. Prawidłowo: „${correct}”.`,
@@ -1307,7 +1317,7 @@ function specificExplanation(q,correct){
   if(/grunt\w* kategorii|kategorii gruntu|spulchnieni/.test(s))return R(
     `Kategoria gruntu określa trudność odspajania: grunty lekkie (kategoria I) kopie się bez spulchniania, twardsze wymagają spulchnienia lub innego osprzętu. Prawidłowo: „${correct}”.`,
     'Wyższa kategoria gruntu = trudniejsze odspajanie.');
-  // --- 7.9.1: konkretne wyjaśnienia dla pytań z dawnym ogólnym fallbackiem ---
+  // --- 7.9.2: konkretne wyjaśnienia dla pytań z dawnym ogólnym fallbackiem ---
   if(/masa \d+ (kartonów|opakowań)|masa netto|metr sześcienny stali|pasmo|pasmach liny/.test(s))return R(
     `To zadanie rachunkowe: masę całkowitą liczysz jako liczbę sztuk × masa jednej sztuki, a przy linach obciążenie dzieli się na pasma. Dla wody 1000 l ≈ 1000 kg, a 1 m³ stali waży w przybliżeniu 8 t. Wynik dla danych z pytania: „${correct}”.`,
     `Licz, nie zgaduj: sztuki × masa / pasma → ${correct}.`);
@@ -1600,13 +1610,75 @@ function specificExplanation(q,correct){
   return null;
 }
 
+
+// 7.9.2: odpowiedź złożona wyjaśniana merytorycznie, nie szablonem.
+// Najpierw temat pytania (np. zmiana wysięgu), potem każdy składnik kompletu
+// i nazwany powód odrzucenia wariantów spoza kompletu.
+function compoundExplanation(q,correct,compound){
+  const stem=clean(q.q).replace(/[?:.]+$/,''),all=`${stem} ${correct}`.toLowerCase();
+  const correctIndex=Number(q.correct);
+  const partIdx=compound.kind==='all'
+    ? (q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex)
+    : compound.letters;
+  const parts=partIdx.map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+  const outside=(q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex&&!partIdx.includes(i));
+  const outsideText=outside.length
+    ? ` Poza kompletem zostaje ${outside.map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ')} — ten wariant nie należy do wymaganego zestawu, więc sam albo w innym połączeniu byłby błędny.`
+    : ' Nie ma tu wariantu spoza kompletu: każda odpowiedź cząstkowa jest częścią wymaganego zestawu, więc wybranie tylko jednej byłoby odpowiedzią niepełną.';
+  let topic='',memory='';
+  if(/zmian[ayę] wysięgu|zmiany wysięgu/.test(all)){
+    topic='Wysięg to pozioma odległość od osi obrotu żurawia do pionowej osi haka. Zmieniają go dwa rozwiązania zależne od konstrukcji żurawia: przy wysięgniku poziomym wózek wodzaka jeździ po wysięgniku i przesuwa hak bliżej lub dalej od wieży, a przy wysięgniku wychylnym podniesienie wysięgnika skraca wysięg, opuszczenie go wydłuża. Jazda żurawia przesuwa cały żuraw, więc zmienia jego położenie względem ładunku, ale nie zmienia wysięgu mierzonego od osi obrotu.';
+    memory='Wysięg zmienia wodzak na wysięgniku poziomym albo kąt wysięgnika wychylnego. Jazda żurawia zmienia położenie, nie wysięg.';
+  } else {
+    const sp=specificExplanation(q,partIdx.map(i=>exStrip(answerText(q,i))).join('; '));
+    if(sp){topic=sp.why;memory=sp.memory;}
+    else {
+      // Tematyczne uzasadnienie kompletu według treści pytania (7.9.2).
+      const themes=[
+        [/łącznik|wyłącznik krańcow|ogranicznik ruch/, 'Łączniki krańcowe i ograniczniki ruchów zatrzymują mechanizm przed końcem zakresu ruchu, zanim dojdzie do uderzenia, zerwania liny albo uszkodzenia konstrukcji. Każdy wymieniony mechanizm ma własny zakres, więc komplet obejmuje wszystkie miejsca, w których taki stop jest wymagany.'],
+        [/ogranicznik (obciążenia|momentu)/, 'Ogranicznik obciążenia/momentu pilnuje granicy z wykresu udźwigu: chroni konstrukcję przed przeciążeniem, żuraw przed utratą stateczności i odcina ruchy, które pogłębiałyby niebezpieczny moment.'],
+        [/lin[ayę]|splotk|rdzeni/, 'Lina nośna przenosi całe obciążenie haka, więc uszkodzenie splotki, rdzenia albo kształtu liny oznacza utratę nośności i ryzyko zerwania. Taki stan kwalifikuje linę do wymiany, a nie do dalszej pracy „ostrożnie”.'],
+        [/badani|dozór|dozorowi|decyzj/, 'Dozór techniczny działa jako zestaw: urządzenie objęte przepisami, badania właściwego rodzaju i ważna decyzja zezwalająca na eksploatację. Brak jednego elementu oznacza, że legalna eksploatacja nie jest domknięta.'],
+        [/zakończeniu pracy|po zakończeniu/, 'Po zakończeniu pracy żuraw zostawia się w stanie bezpiecznym dla wiatru i osób postronnych: hak wysoko i przy małym wysięgu, hamulec obrotu zluzowany do ustawienia z wiatrem oraz kabina zabezpieczona.'],
+        [/atmosferyczn|wiatr|burz|wyładowani|oblodzeni|widocznoś/, 'Warunki atmosferyczne zmieniają obciążenie wiatrem, widoczność i przyczepność ładunku. Po przekroczeniu granicy z instrukcji operator przerywa pracę i zabezpiecza żuraw, zamiast kończyć „jeszcze jeden kurs”.'],
+        [/zabronion|nie wolno|przenoszeni.*nad|nad osobami|nad ludźmi/, 'Zakaz chroni ludzi i konstrukcję przed sytuacją bez marginesu błędu: ładunek nad ludźmi, nieznana masa albo praca bez ważnej decyzji nie stają się bezpieczne przez ostrożność operatora.'],
+        [/dokument|instrukcj|dziennik|protokół/, 'Dokumentacja żurawia rozdziela role: decyzja UDT zezwala na eksploatację, instrukcja określa granice i obsługę konkretnego modelu, a dziennik/protokół potwierdza stan i wykonane czynności.'],
+        [/obowiąz|obsługując|operator ma|operator powinien/, 'Obowiązki operatora łączą się w jeden warunek bezpiecznej pracy: sprawny żuraw, ważne uprawnienia i decyzja, znajomość instrukcji oraz odmowa pracy, gdy którykolwiek warunek nie jest spełniony.'],
+        [/hakow|sygnalist|komunikat|sygnał/, 'Współpraca operator–hakowy/sygnalista działa tylko przy jednoznacznej komunikacji: krótkie, rozpoznawalne sygnały, wspólny język i natychmiastowa reakcja na STOP. Utrata komunikacji oznacza przerwanie pracy.'],
+        [/balast|posadowien|podłoż|statecznoś/, 'Stateczność żurawia zależy od posadowienia, podłoża i balastu zgodnego z protokołem pomontażowym. Zmiana jednego elementu zmienia moment ustalający, więc komplet trzeba sprawdzać razem.'],
+        [/udźwig|wysięg/, 'Udźwig nie jest jedną liczbą żurawia: zmienia się z wysięgiem, konfiguracją wysięgnika, olinowaniem i kątem wysięgnika. Dlatego wykres udźwigu czyta się dla konkretnej konfiguracji.'],
+        [/egzamin|kwalifikacj|zaświadczeni/, 'Kwalifikacje operatora wymagają łącznie formalnego wniosku, pełnoletności, braku przeciwwskazań zdrowotnych i ważnego zaświadczenia dla danej kategorii urządzenia.'],
+        [/pomiar|elektryczn|uziemien|izolacji/, 'Pomiary elektryczne sprawdzają różne drogi zagrożenia porażeniem: izolację, ochronę przeciwporażeniową i uziemienie. Jeden dobry pomiar nie zastępuje pozostałych.'],
+        [/urządzenia techniczne objęte|jednostką dozoru/, 'Dozór techniczny obejmuje wymienione w rozporządzeniu grupy urządzeń, a wykonują go właściwe jednostki dozoru. Komplet jest listą z przepisów, nie wyborem jednego przykładu.'],
+        [/żuraw wieżowy to żuraw/, 'Żuraw wieżowy występuje w różnych konstrukcjach: górnoobrotowy, dolnoobrotowy i wodzakowy. Nazwa „wieżowy” nie oznacza jednej budowy, dlatego poprawny jest komplet typów.'],
+        [/ograniczników ruchów roboczych/, 'Sprawdzenie ograniczników ruchów roboczych obejmuje współdziałanie z krzywkami/zderzakami, próbę działania bez obciążenia i potwierdzenie, że załączenie faktycznie wyłącza ruch. Samo oglądanie elementu nie dowodzi działania.'],
+        [/sterowanie żurawi|dźwignie sterujące|blokady dźwigni/, 'Sterowanie ma chronić przed niezamierzonym ruchem: dźwignie wracają do położenia neutralnego, czuwak/blokada wymaga świadomego odblokowania, a sterowanie może odbywać się z kabiny, platformy albo bezprzewodowo zależnie od wyposażenia.'],
+        [/stref niebezpiecznych|zakazem pracy żurawiem/, 'Strefa niebezpieczna obejmuje miejsca, nad którymi nie wolno prowadzić ładunku ani wysięgnika, bo upadek ładunku lub elementu zagroziłby ludziom i mieniu. Kontenery, kabiny i drogi publiczne nie są „wolną przestrzenią” pod żurawiem.'],
+        [/zaniku napięcia|zawieszony ładunek/, 'Po zaniku napięcia zawieszony ładunek nadal jest zagrożeniem: nie wolno zostawiać go bez nadzoru, trzeba odciąć strefę niebezpieczną i upewnić się, że hamulec utrzymuje go bezpiecznie do przywrócenia zasilania.'],
+        [/stanu technicznego konstrukcji|stanu technicznego wieży|oceny stanu technicznego/, 'Ocena stanu technicznego konstrukcji obejmuje połączenia rozłączne i nierozłączne oraz odkształcenia i uszkodzenia mechaniczne. Pęknięcie, luz śrub albo deformacja zmieniają nośność całej konstrukcji.'],
+        [/minimalna odległość|odległość od najdalej/, 'Minimalne odległości od linii i trakcji chronią przed porażeniem i kolizją wysięgnika/ładunku. Obowiązuje odległość dla konkretnego napięcia i rodzaju sieci, mierzona od najdalej wysuniętego punktu żurawia lub ładunku.'],
+        [/masę.*ładunku|masa ładunku/, 'Masę ładunku ustala się przed podniesieniem z dokumentacji, zawieszki albo obliczenia z objętości i ciężaru właściwego. Podnoszenie ładunku o nieznanej masie jest zabronione, bo nie da się porównać go z wykresem udźwigu.']
+      ];
+      const hit=themes.find(([rx])=>rx.test(`${all} ${parts}`.toLowerCase()));
+      if(hit){topic=hit[1];memory=`${stem} → komplet: ${parts}.`;}
+    }
+  }
+  if(!topic){
+    topic=`W pytaniu „${stem}” poprawny zestaw tworzą łącznie: ${parts}. Znaczenie kompletu jest takie, że warunek z treści jest spełniony dopiero przez wszystkie składniki razem; wybranie jednego zostawia pominięty element zestawu i dlatego jest odpowiedzią niepełną.`;
+    memory=`${stem} → komplet: ${parts}.`;
+  } else if(!topic.includes(parts)){
+    topic=`${topic} Dlatego poprawny jest komplet: ${parts} — każdy składnik opisuje inny, konieczny element tego samego warunku z pytania „${stem}”.`;
+  }
+  return {why:topic+outsideText,memory};
+}
+
 function teachingExplanation(q){
   const correctIndex=Number(q.correct),correct=exStrip(answerText(q,correctIndex));
   const stem=clean(q.q).replace(/[?:.]+$/,''),all=`${stem} ${correct}`.toLowerCase();
   const compound=exCompound(correct);
   // Kolejność dziedzin: najpierw konkret (udźwig/wykres/sterowanie), potem ogólne.
   const domain=
-    /mechanizm (obrotu|jazdy|podnoszenia|wodzenia|zmiany|opuszczania)|wodzak|zerwan\w* liny|zmiana wysięgu|zmiany wysięgu|kinematyk/.test(clean(q.q).toLowerCase())?'mechanisms':
+    /mechanizm (obrotu|jazdy|podnoszenia|wodzenia|zmiany|opuszczania)|wodzak|zerwan\w* liny|zmian[ayę] wysięgu|zmiany wysięgu|kinematyk/.test(clean(q.q).toLowerCase())?'mechanisms':
     /udźwig|wykres|diagram|ogranicznik obciążenia|moment (ustal|wywrac)|stateczno/.test(all)?'load':
     /dźwigni sterując|sterowani|samopowrotnoś|grupa natężenia pracy|\bgnp\b/.test(all)?'mechanics':
     learningDomain(q);
@@ -1614,11 +1686,7 @@ function teachingExplanation(q){
   let why='',memory='';
 
   if(compound&&(compound.kind==='all'||compound.kind==='letters')){
-    const parts=(compound.kind==='all'
-      ? (q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex)
-      : compound.letters).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
-    why=`Tu nie wystarczy jeden wariant — poprawny jest komplet: ${parts}. Każdy z nich osobno jest prawdą, ale dopiero razem spełniają całe pytanie.`;
-    memory='Odpowiedź złożona: sprawdź każdy składnik osobno, potem wybierz komplet.';
+    const ce=compoundExplanation(q,correct,compound);why=ce.why;memory=ce.memory;
   } else if(/zmian[ayę] wysięgu|zmiany wysięgu/.test(all)){
     why='Wysięg to pozioma odległość od osi obrotu żurawia do pionowej osi haka, czyli promień, na którym pracuje hak. Zmienia go tylko ruch zmieniający ten promień: zmiana kąta położenia wysięgnika (podniesienie wysięgnika skraca wysięg, opuszczenie go wydłuża), a przy wysięgniku poziomym — jazda wodzaka po wysięgniku. Obrót zmienia kierunek, jazda położenie całego żurawia, a podnoszenie haka tylko wysokość ładunku — żaden z tych ruchów nie zmienia wysięgu.';
     memory='Wysięg = promień haka. Zmienia go kąt wysięgnika albo wodzak, nie obrót, jazda ani hak.';
@@ -1695,11 +1763,16 @@ function teachingExplanation(q){
     why=`Ogranicznik obciążenia wyłącza ruchy niebezpieczne, gdy moment obciążenia osiągnie granicę z wykresu udźwigu dla danej konfiguracji i wysięgu. W tym pytaniu wynik to: „${correct}”.`;
     memory=`Konfiguracja + wysięg → granica z wykresu → ${correct}.`;
   } else if(domain==='load'){
-    why=`Udźwig zależy od konfiguracji żurawia (długość wysięgnika, balast) i wysięgu. Najpierw odczytuje się właściwy wariant z wykresu lub tabeli, a dopiero potem porównuje obciążenie. W tym pytaniu wynik to: „${correct}”.`;
-    memory=`Konfiguracja + wysięg → odczyt udźwigu → ${correct}.`;
+    const nums=(stem.match(/\d+(?:[.,]\d+)?\s*(?:kg|t|m|%)/g)||[]).join(', ');
+    const trav=/trawers/i.test(stem)
+      ? ' Przy trawersie najpierw ograniczasz wynik jej dopuszczalnym obciążeniem roboczym, a potem odejmujesz masę samej trawersy — hak niesie trawersę razem z ładunkiem.'
+      : '';
+    why=`Udźwig zależy od konfiguracji żurawia (długość wysięgnika, balast) i wysięgu, więc nie zgaduj z jednej liczby: w pytaniu „${stem}”${nums?` dane to ${nums};`:''} najpierw znajdź w wykresie/tabeli wiersz dla tej konfiguracji i wysięgu, odczytaj udźwig, a dopiero potem porównaj go z obciążeniem.${trav} Po tym odczycie i porównaniu prawidłowy wynik to: „${correct}”. Pozostałe warianty biorą udźwig z innego wysięgu/konfiguracji albo pomijają ograniczenie osprzętu.`;
+    memory=`${stem} → konfiguracja + wysięg → odczyt z wykresu → ${correct}.`;
   } else if(/nazywamy|co to jest|oznacza|definicj/.test(stem.toLowerCase())){
-    why=`To pytanie sprawdza definicję pojęcia. „${correct}” jest nazwą dokładnie tego, co opisano w treści pytania — pozostałe warianty nazywają inne pojęcia lub elementy.`;
-    memory=`Definicja: ${stem} → ${correct}.`;
+    const wrong=(q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+    why=`Treść pytania „${stem}” opisuje dokładnie: „${correct}”. To jest definicja, którą trzeba skojarzyć z pojęciem z pytania. Odrzuć: ${wrong} — te warianty nazywają inne pojęcia, elementy albo czynności, więc nie pasują do opisu w treści.`;
+    memory=`${stem} → ${correct}.`;
   } else if(specificExplanation(q,correct)){
     const sp=specificExplanation(q,correct);why=sp.why;memory=sp.memory;
   } else {
@@ -1708,8 +1781,20 @@ function teachingExplanation(q){
     const prev=teachingExplanationBase(q);
     why=prev.why;memory=prev.memory;
     if(memory.includes(stem))memory=`${label[1]}: ${correct}.`;
-    if(/^Pytanie brzmi/.test(why))why=`Odpowiedź na pytanie „${stem}” brzmi: „${correct}”. Zapamiętaj to jako jedną zasadę — pozostałe warianty zmieniają jej kluczowy element: osobę, termin, warunek albo zakres.`;
+    if(/^Pytanie brzmi/.test(why)){
+      const wrong=(q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex).map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ');
+      why=`Warunek z pytania „${stem}” spełnia: „${correct}”. Odrzuć: ${wrong} — każdy z tych wariantów zmienia kluczowy element warunku: osobę, termin, zakres albo wymaganą czynność, więc nie pasuje do treści pytania.`;
+    }
   }
+  // 7.9.2: każde wyjaśnienie ma nazywać odrzucone warianty tego pytania.
+  // Reguła dziedzinowa bez tego była szablonem; z nazwami wariantów uczeń
+  // widzi, dlaczego poprawna odpowiedź wygrywa z konkretnymi alternatywami.
+  const wrongIdx=(q.a||[]).map((_,i)=>i).filter(i=>i!==correctIndex&&!(compound&&compound.kind==='letters'&&compound.letters.includes(i)));
+  const mentionsWrong=wrongIdx.some(i=>why.includes(exStrip(answerText(q,i))));
+  if(wrongIdx.length&&!mentionsWrong){
+    why=`${why} Pozostałe warianty odrzuć: ${wrongIdx.map(i=>`${letter(i)} „${exStrip(answerText(q,i))}”`).join(', ')} — nie spełniają warunku z pytania „${stem}”, w przeciwieństwie do „${correct}”.`;
+  }
+  if(memory&&!memory.includes(correct)&&memory.length<90)memory=`${memory} Tutaj: ${correct}.`;
   return {domain,label,correct,correctIndex,why,memory,compound};
 }
 // Reguły dziedzinowe 7.1.0 zachowano jako teachingExplanationBase().

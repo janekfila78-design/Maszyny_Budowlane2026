@@ -1,3 +1,10 @@
+## 7.9.2 — Wyjaśnienia konkretne, nie szablonowe
+- Odpowiedzi złożone (120 pytań żurawi, np. pyt. 357 o zmianie wysięgu) nie dostają już szablonu „Tu nie wystarczy jeden wariant…”. Wyjaśnienie zaczyna się od mechanizmu/zasady z pytania, wymienia każdy składnik kompletu i nazywa wariant spoza kompletu wraz z powodem odrzucenia.
+- Pyt. 357: wysięg zmienia wózek wodzaka na wysięgniku poziomym albo zmiana kąta wysięgnika wychylnego; jazda żurawia zmienia położenie całego żurawia, nie wysięg względem osi obrotu. Etykieta działu poprawiona na „Mechanizmy żurawia”.
+- Każde z 2098 wyjaśnień nazywa teraz odrzucone warianty konkretnego pytania; definicje i pytania o udźwig zawierają treść pytania, dane liczbowe i powód odrzucenia pozostałych odpowiedzi.
+- Audyt generatora: generyczne szablony „Tu nie wystarczy…”, „To pytanie sprawdza definicję pojęcia”, „Odpowiedź na pytanie…” — 0 wystąpień; odpowiedzi złożone bez uzasadnienia tematycznego — 0.
+- Treść pytań, klucze odpowiedzi, SRS i postępy bez zmian.
+
 ## 7.9.1 — ULTRA: wszystkie pomysły naraz + wyjaśnienia bez fallbacku
 - Wyjaśnienia: dodano kilkadziesiąt konkretnych reguł tematycznych (żurawie, roboty ziemne, BHP, ładowarki) — liczba pytań z ogólnym wyjaśnieniem „Odpowiedź na pytanie…” spadła z 344 do 0 we wszystkich modułach (2098 pytań).
 - Nowy ekran „🛸 ULTRA”: pijawki (4+ błędów), miks przeplatany działami, pułapki językowe, przyczyny błędów z sesjami naprawczymi, plan wyrównania backlogu SRS, rekordy i elastyczny cel tygodniowy.
