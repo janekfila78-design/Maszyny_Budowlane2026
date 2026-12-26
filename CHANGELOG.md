@@ -1,3 +1,17 @@
+## 8.0.0 — Przebudowa ADHD: bodźce, kalibracja pewności i twarde stop
+- Nowy panel „⚡ ADHD 8.0” na Starcie i HUD w sesji: punkty, seria, mnożnik ×1–×5, timer, przyciski głosu oraz wyłączniki dźwięku i wibracji.
+- ⚡ Błyskawica: 10 pytań, timer na pytanie (10/15/20/30/45 s), natychmiastowy dźwięk i wibracja; timeout liczy się jako błąd z wyjaśnieniem.
+- 👹 Boss działu: 20 pytań z najsłabszego działu, pasek HP 15; dobra odpowiedź −1 HP, seria 3+ −2 HP.
+- 🩹 Naprawa błędów jako gra: błędne pytanie wraca po 3 innych, aż zostanie pokonane 2 razy (limit wstawień w sesji, żeby sesja się nie zapętliła).
+- 🧗 Trudne pytania: osobna pula z czystych błędów, pijawek (4+ błędów, <60%) i najniższej skuteczności; po błędzie wyjaśnienie krok po kroku.
+- Kalibracja pewności: punkty osobno za Pewny/Waham się/Strzał; czysty błąd (pewny + źle) oznaczany, wraca w SRS szybciej (termin na teraz, poziom maks. 1, wyższa waga doboru) i dostaje wyjaśnienie granicy, np. ciąg 3–5–10–15–30 m dla linii napowietrznych.
+- Wyjaśnienie po błędzie w jednym zdaniu plus mnemotechnika tam, gdzie wynika z treści pytania.
+- Głos: czytanie pytania i odpowiedzi (synteza mowy pl-PL, opcjonalnie automatycznie) oraz odpowiadanie głosem A/B/C/D tam, gdzie przeglądarka wspiera rozpoznawanie mowy; bez wsparcia jasny fallback do klikania.
+- Twardy stop po 3 błędach z rzędu w sesjach ADHD: przerwa 2 minuty (woda, ruch), świadome kontynuowanie po zaznaczeniu przerwy albo koniec sesji bez kary.
+- Raport po sesji: wynik, punkty, serie, kalibracja, czyste błędy, postęp działów przed/po oraz „Kopiuj raport dla Muse” z błędami, pewnością i działami.
+- Pomiar skuteczności: sesje ADHD zapisywane w state.adhd.sessions i porównywane z sesjami sprzed przebudowy (wynik, błędy z rzędu, dokończenie, czas, kalibracja); bez werdyktu przy małej liczbie sesji.
+- Treść pytań, klucze odpowiedzi, postępy, SRS i ustawienia bez zmian; nowe dane addytywnie w state.adhd. Wersja w tytule/nagłówku/stopce ujednolicona do 8.0.0.
+
 ## 7.9.3 — Weryfikacja bazy żurawi z PDF pytań egzaminacyjnych
 - Porównano moduł żurawi (949 pytań) z PDF „Pytania egzaminacyjne — żurawie wieżowe i szybkomontujące” (949 pytań, naprawione kodowanie fontów): treść i warianty zgodne, PDF nie oznacza klucza poprawnej odpowiedzi.
 - Pyt. 343: uzupełniono uciętą odpowiedź d o „wyłącznika krańcowego mechanizmu zmiany wysięgu” (też w correctText).
