@@ -1,31 +1,36 @@
-/* UDT Trainer 8.2.0 — przebudowa ADHD + wózki I/II WJO + zbiorowy raport dla Muse.
+/* UDT Trainer 8.3.0 — przebudowa ADHD + wózki I/II WJO + zbiorowy raport + bliźniaki i miękki timer.
    Zasada jak poprzednie warstwy: nie zmienia pytań, kluczy odpowiedzi ani
    zapisanych postępów. Nowe dane żyją addytywnie w state.adhd (bieżący moduł).
    Sesje idą przez istniejące startNew()/choose(), więc odpowiedzi zapisują
    się do SRS i statystyk dokładnie tak samo jak w zwykłej nauce. */
 (function(){
 'use strict';
-const ADHD_VERSION='8.2.0';
+const ADHD_VERSION='8.3.0';
 const MODES={
   blitz:{icon:'⚡',name:'Błyskawica',desc:'10 pytań, timer na pytanie, dźwięk i wibracja od razu.'},
   boss:{icon:'👹',name:'Boss działu',desc:'20 pytań z najsłabszego działu. Dobre odpowiedzi zbijają pasek życia bossa.'},
   repair:{icon:'🩹',name:'Naprawa błędów',desc:'Błędne pytanie wraca po 3 innych, aż pokonasz je 2 razy.'},
-  hard:{icon:'🧗',name:'Trudne pytania',desc:'Osobna pula: czyste błędy, pijawki i najniższa skuteczność. Wyjaśnienie krok po kroku.'}
+  hard:{icon:'🧗',name:'Trudne pytania',desc:'Osobna pula: czyste błędy, pijawki i najniższa skuteczność. Wyjaśnienie krok po kroku.'},
+  twins:{icon:'👯',name:'Bliźniaki',desc:'5 par podobnych pytań. Szukasz słowa kotwicy, które zmienia odpowiedź.'}
 };
 let session=null;          // bieżąca sesja ADHD albo null
 let pendingKind=null;      // tryb ustawiony przez starter przed startNew()
+let pendingTwinPairs=null; // pary bliźniaków ustawione przez starter
 let pendingConf=null;      // pewność bieżącego pytania (przechwycona z superConfidence)
 let timerHandle=null,timerLeft=0,timerTotal=0,questionShownAt=0;
+let timerPhase='idle',timerPaused=false,timerReadingLeft=0,timerOvertime=0,timerQuestionId=null;
+let twinPairsCache={};
 let breakHandle=null,breakLeft=0;
 let recognition=null;
 
 function adhd(){
   if(!state.adhd||typeof state.adhd!=='object')state.adhd={};
   const a=state.adhd;
-  a.prefs=Object.assign({sound:true,vibrate:true,seconds:20,voiceAuto:false,aggregateRange:'7d'},a.prefs||{});
+  a.prefs=Object.assign({sound:true,vibrate:true,seconds:20,voiceAuto:false,aggregateRange:'7d',softTimer:true,readingTime:true},a.prefs||{});
   a.sessions=Array.isArray(a.sessions)?a.sessions:[];
   a.cleanErrors=a.cleanErrors&&typeof a.cleanErrors==='object'?a.cleanErrors:{};
-  a.totals=Object.assign({points:0,calibrationPoints:0,answers:0,cleanErrors:0,bossesDefeated:0,repaired:0},a.totals||{});
+  a.totals=Object.assign({points:0,calibrationPoints:0,answers:0,cleanErrors:0,bossesDefeated:0,repaired:0,timeouts:0,overtimeAnswers:0,twinPairs:0,twinPairsBoth:0},a.totals||{});
+  a.timeoutsByQuestion=a.timeoutsByQuestion&&typeof a.timeoutsByQuestion==='object'?a.timeoutsByQuestion:{};
   return a;
 }
 function saveAdhd(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
@@ -82,6 +87,179 @@ function hardPoolList(){
     return {q,score,att,wrong,acc,cleanN};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.wrong-a.wrong||a.q.id-b.q.id);
 }
+/* ---------- bliźniaki: pary podobnych pytań i słowo kotwica ---------- */
+const TWIN_MANUAL={
+  cranes:{'670-671':{
+    anchors:{670:['przeciążenie'],671:['ostrzeżenie']},
+    rule:'Przeciążenie = powyżej 100% udźwigu, czerwona kontrolka i ciągły sygnał; ostrzeżenie = 90–95%, żółta kontrolka i przerywany sygnał.',
+    mnemonic:'Żółty ostrzega i pika, czerwony alarmuje i wyje.'
+  }}
+};
+const TWIN_STOP=new Set(['i','oraz','a','w','we','na','do','z','ze','o','u','przy','dla','jest','sa','nie','to','sie','jak','jaki','jaka','jakie','ktory','ktora','ktore','czy','lub','albo','po','od','za','przez','pod','nad','przed','bez','tylko','rowniez','wskaz','okresl','przedstawiony','przedstawiona','przedstawione','rysunek','rysunku','diagram','diagramu','oparciu','podstawie','zgodnie','nastepujacych','ponizszych','odpowiedz','odpowiedzi','prawidlowa','prawidlowe','a','b','c','d']);
+function twinNorm(x){
+  return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').replace(/[^a-z0-9%]+/g,' ').trim();
+}
+function twinTokens(x){return twinNorm(x).split(/\s+/).filter(Boolean)}
+function twinSet(x){return new Set(twinTokens(x))}
+function twinJaccard(a,b){
+  let inter=0;for(const x of a)if(b.has(x))inter++;
+  return inter/(a.size+b.size-inter||1);
+}
+function twinOriginalTokens(x){
+  const map=new Map();
+  String(x||'').replace(/\s+/g,' ').split(/[^\p{L}\p{N}%]+/u).filter(Boolean).forEach(word=>{
+    const key=twinNorm(word);
+    if(key&&!map.has(key))map.set(key,word);
+  });
+  return map;
+}
+function twinDiffTokens(a,b){
+  const A=twinOriginalTokens(a),B=twinOriginalTokens(b);
+  return {
+    a:[...A.entries()].filter(([key])=>!B.has(key)&&!TWIN_STOP.has(key)).map(([,word])=>word),
+    b:[...B.entries()].filter(([key])=>!A.has(key)&&!TWIN_STOP.has(key)).map(([,word])=>word)
+  };
+}
+function twinAnchorFor(pair,question){
+  const manual=TWIN_MANUAL[activeMachine]?.[pair.key];
+  if(manual?.anchors?.[question.id])return manual.anchors[question.id];
+  const other=pair.a.id===question.id?pair.b:pair.a;
+  let diff=twinDiffTokens(question.q,other.q);
+  let mine=diff.a;
+  if(!mine.length){
+    diff=twinDiffTokens(correctText(question),correctText(other));
+    mine=diff.a;
+  }
+  if(!mine.length){
+    /* np. „odpowiedź a i c jest prawidłowa” — kotwicą jest sam komplet liter */
+    mine=[...twinOriginalTokens(correctText(question)).entries()]
+      .filter(([key])=>!['odpowiedz','jest','prawidlowa','prawidlowe','i'].includes(key))
+      .map(([,word])=>word);
+  }
+  if(!mine.length){
+    diff=twinDiffTokens(question.a.join(' '),other.a.join(' '));
+    mine=diff.a;
+  }
+  const ranked=mine.sort((x,y)=>{
+    const score=t=>(/\d/.test(t)?0:1)*10+Math.min(t.length,12)/100;
+    return score(x)-score(y);
+  });
+  return ranked.slice(0,4);
+}
+function twinRule(pair){
+  const manual=TWIN_MANUAL[activeMachine]?.[pair.key];
+  if(manual)return manual.rule+(manual.mnemonic?' '+manual.mnemonic:'');
+  const aa=twinAnchorFor(pair,pair.a).join(', ')||'treść A';
+  const ab=twinAnchorFor(pair,pair.b).join(', ')||'treść B';
+  return 'Kotwica A: „'+aa+'” prowadzi do odpowiedzi „'+correctText(pair.a)+'”, a kotwica B: „'+ab+'” do „'+correctText(pair.b)+'”.';
+}
+function detectTwinPairs(){
+  const cacheKey=activeMachine+':'+QUESTIONS.length;
+  if(twinPairsCache[cacheKey])return twinPairsCache[cacheKey];
+  const prep=QUESTIONS.map(q=>({
+    q,qs:twinSet(q.q),as:twinSet(q.a.join(' ')),
+    nq:twinNorm(q.q),ct:twinNorm(correctText(q))
+  }));
+  const pairs=[];
+  for(let i=0;i<prep.length;i++){
+    for(let j=i+1;j<prep.length;j++){
+      const A=prep[i],B=prep[j];
+      if(A.ct===B.ct)continue;
+      const exact=A.nq===B.nq;
+      /* Identyczne polecenie z innym rysunkiem to nie bliźniak słowny:
+         różnicą jest obraz, a nie kotwica w treści. */
+      if(exact&&A.q.img&&B.q.img&&A.q.img!==B.q.img)continue;
+      const qj=twinJaccard(A.qs,B.qs);
+      if(!exact&&qj<0.68)continue;
+      const aj=twinJaccard(A.as,B.as);
+      if(!(exact||(qj>=0.82&&aj>=0.45)||(qj>=0.68&&aj>=0.75)))continue;
+      const key=Math.min(A.q.id,B.q.id)+'-'+Math.max(A.q.id,B.q.id);
+      pairs.push({a:A.q,b:B.q,key,qj,aj,exact,manual:!!TWIN_MANUAL[activeMachine]?.[key]});
+    }
+  }
+  pairs.sort((x,y)=>(y.manual-x.manual)||(y.exact-x.exact)||y.qj-x.qj||y.aj-x.aj);
+  twinPairsCache[cacheKey]=pairs;
+  return pairs;
+}
+function twinPairScore(pair){
+  const a=adhd();
+  let score=pair.qj*100+pair.aj*40+(pair.exact?25:0)+(pair.manual?1000:0);
+  [pair.a,pair.b].forEach(q=>{
+    const s=statsOf(q),att=+s.attempts||0,wrong=+s.wrong||0;
+    if(a.cleanErrors[q.id]?.n)score+=90;
+    if(wrong)score+=Math.min(60,wrong*12);
+    if(att&&(+s.correct||0)/att<0.7)score+=35;
+    if(!att)score+=8;
+    if(q.img)score-=6;
+  });
+  return score+Math.random()*18;
+}
+function chooseTwinPairs(count=5){
+  const all=detectTwinPairs().slice().sort((x,y)=>twinPairScore(y)-twinPairScore(x));
+  const chosen=[],used=new Set();
+  for(const pair of all){
+    if(chosen.length>=count)break;
+    if(used.has(pair.a.id)||used.has(pair.b.id))continue;
+    chosen.push(pair);used.add(pair.a.id);used.add(pair.b.id);
+  }
+  return chosen;
+}
+function currentTwinInfo(item){
+  if(!session||session.kind!=='twins'||!item)return null;
+  const pairIndex=session.twinPairs.findIndex(p=>p.a.id===item.id||p.b.id===item.id);
+  if(pairIndex<0)return null;
+  const pair=session.twinPairs[pairIndex];
+  return {pair,pairIndex,side:pair.a.id===item.id?'A':'B',anchors:twinAnchorFor(pair,item)};
+}
+function highlightAnchors(root,anchors){
+  if(!root||!anchors?.length)return;
+  const wanted=new Set(anchors.map(twinNorm));
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[];
+  while(walker.nextNode())nodes.push(walker.currentNode);
+  nodes.forEach(node=>{
+    const parts=node.nodeValue.split(/(\s+)/);
+    if(!parts.some(part=>wanted.has(twinNorm(part))))return;
+    const frag=document.createDocumentFragment();
+    parts.forEach(part=>{
+      if(wanted.has(twinNorm(part))){
+        const mark=document.createElement('mark');
+        mark.className='twin-anchor';mark.textContent=part;frag.appendChild(mark);
+      }else frag.appendChild(document.createTextNode(part));
+    });
+    node.parentNode.replaceChild(frag,node);
+  });
+}
+function decorateTwinQuestion(item){
+  document.getElementById('twinBanner')?.remove();
+  const info=currentTwinInfo(item);
+  if(!info)return;
+  const q=document.getElementById('q');
+  const banner=document.createElement('div');
+  banner.id='twinBanner';banner.className='twin-banner';
+  banner.innerHTML='<b>👯 Bliźniaki — para '+(info.pairIndex+1)+'/'+session.twinPairs.length+', pytanie '+info.side+'</b>'+
+    '<span>Szukaj słowa kotwicy. Podświetlone słowa różnią to pytanie od bliźniaka.</span>';
+  q?.insertAdjacentElement('beforebegin',banner);
+  highlightAnchors(q,info.anchors);
+  document.querySelectorAll('#answers .answer').forEach(btn=>highlightAnchors(btn,info.anchors));
+}
+function showTwinCompare(item){
+  const info=currentTwinInfo(item);
+  if(!info||info.side!=='B')return;
+  document.getElementById('twinCompare')?.remove();
+  const ra=session.twinResults[info.pair.a.id],rb=session.twinResults[info.pair.b.id];
+  const both=ra?.isGood&&rb?.isGood;
+  const box=document.createElement('div');
+  box.id='twinCompare';box.className='twin-compare '+(both?'good':'warn');
+  box.innerHTML='<b>👯 Rozróżnienie pary '+(info.pairIndex+1)+': '+(both?'oba dobrze ✅':'do przepracowania kotwica')+'</b>'+
+    '<div>A, pyt. '+info.pair.a.id+': kotwica „'+esc(twinAnchorFor(info.pair,info.pair.a).join(', '))+'” → '+esc(correctText(info.pair.a))+' '+(ra?(ra.isGood?'✅':'❌'):'')+'</div>'+
+    '<div>B, pyt. '+info.pair.b.id+': kotwica „'+esc(twinAnchorFor(info.pair,info.pair.b).join(', '))+'” → '+esc(correctText(info.pair.b))+' '+(rb?(rb.isGood?'✅':'❌'):'')+'</div>'+
+    '<p>🎯 '+esc(twinRule(info.pair))+'</p>';
+  const explain=document.getElementById('adhdExplain');
+  const fb=document.getElementById('feedback');
+  (explain||fb)?.insertAdjacentElement('afterend',box);
+}
+
 function poolFor(kind){
   if(kind==='blitz')return smartPool(10);
   if(kind==='boss'){
@@ -100,6 +278,10 @@ function poolFor(kind){
   if(kind==='hard'){
     const hard=hardPoolList().slice(0,20).map(x=>x.q);
     return hard.length?shuffle(hard):smartPool(20,q=>(statsOf(q).wrong||0)>0);
+  }
+  if(kind==='twins'){
+    pendingTwinPairs=chooseTwinPairs(5);
+    return pendingTwinPairs.flatMap(pair=>[pair.a,pair.b]);
   }
   return smartPool(10);
 }
@@ -120,6 +302,7 @@ window.adhdStart=function(kind){
   document.getElementById('mode').value='learn';
   examSimulator=false;activeWeaknessSession=false;
   pendingKind=kind;
+  if(kind!=='twins')pendingTwinPairs=null;
   startNew(pool);
   toast(MODES[kind].icon+' '+MODES[kind].name+': '+pool.length+' pytań');
 };
@@ -131,6 +314,8 @@ function beginSession(kind){
     conf:{sure:{n:0,ok:0},unsure:{n:0,ok:0},guess:{n:0,ok:0},none:{n:0,ok:0}},
     cleanErrors:[],log:[],bossDept:d?d.name:null,bossHp:15,bossMax:15,bossDefeated:false,
     repairDefeats:{},repairInserted:0,repairedIds:new Set(),
+    twinPairs:kind==='twins'?(pendingTwinPairs||[]):[],twinResults:{},
+    overtimeAnswers:0,timeoutLog:[],
     deptBefore:deptSnapshot(),finished:false
   };
 }
@@ -139,6 +324,7 @@ window.startNew=function(customPool){
   const kind=pendingKind;pendingKind=null;
   stopTimer();hideHardStop();
   if(kind)beginSession(kind);else session=null;
+  pendingTwinPairs=null;
   _startNew(customPool);
   updateHud();
 };
@@ -167,19 +353,25 @@ function updateHud(){
     const open=Object.entries(session.repairDefeats).filter(([,n])=>n<2).length;
     extra=`<div class="adhd-sub">🩹 Do pokonania 2×: ${open} • naprawione: ${session.repairedIds.size}</div>`;
   }
+  if(session.kind==='twins'){
+    const done=session.twinPairs.filter(pair=>session.twinResults[pair.a.id]&&session.twinResults[pair.b.id]);
+    const both=done.filter(pair=>session.twinResults[pair.a.id].isGood&&session.twinResults[pair.b.id].isGood).length;
+    extra=`<div class="adhd-sub">👯 Pary: ${done.length}/${session.twinPairs.length} • obie odpowiedzi dobrze: ${both} • szukaj słowa kotwicy</div>`;
+  }
   hud.classList.remove('hidden');
   hud.innerHTML=`
     <div class="adhd-hud-row">
       <b>${m.icon} ${m.name}</b>
       <span>⭐ ${session.points} pkt</span>
       <span>🔥 seria ${session.streak} • mnożnik ×${multiplier()}</span>
-      <span id="adhdTimer" class="adhd-timer">${session.kind==='blitz'?timerLeft+' s':''}</span>
+      <span id="adhdTimer" class="adhd-timer">${session.kind==='blitz'?timerDisplayText():''}</span>
     </div>${extra}
     <div class="adhd-hud-row adhd-tools">
       <button type="button" class="secondary mini-btn" onclick="adhdSpeak()">🔊 Czytaj</button>
       <button type="button" class="secondary mini-btn" onclick="adhdListen()">🎤 Odpowiedz głosem</button>
       <button type="button" class="secondary mini-btn" onclick="adhdTogglePref('sound')">${adhd().prefs.sound?'🔔 Dźwięk: WŁ':'🔕 Dźwięk: WYŁ'}</button>
       <button type="button" class="secondary mini-btn" onclick="adhdTogglePref('vibrate')">${adhd().prefs.vibrate?'📳 Wibracja: WŁ':'📴 Wibracja: WYŁ'}</button>
+      ${session.kind==='blitz'?`<button type="button" class="secondary mini-btn" onclick="adhdTogglePref('softTimer')">${adhd().prefs.softTimer?'🌿 Timer miękki: WŁ':'⏱️ Timer twardy'}</button>`:''}
       <span id="adhdVoiceStatus" class="small"></span>
     </div>`;
 }
@@ -187,31 +379,198 @@ window.adhdTogglePref=function(key){
   const p=adhd().prefs;p[key]=!p[key];saveAdhd();updateHud();renderAdhdPanel();
 };
 
-/* ---------- timer błyskawicy ---------- */
-function stopTimer(){if(timerHandle){clearInterval(timerHandle);timerHandle=null}}
+/* ---------- timer błyskawicy: czytanie, diagramy, miękki/twardy ---------- */
+function readingSecondsFor(item){
+  if(!adhd().prefs.readingTime)return 0;
+  const chars=clean(item.q).length+item.a.reduce((n,a)=>n+clean(a).length,0);
+  let sec=Math.ceil(chars/55);
+  if(item.img)sec=Math.max(sec,8);
+  return Math.max(3,Math.min(15,sec));
+}
+function countdownSecondsFor(item){
+  const base=Math.max(5,Math.min(60,+adhd().prefs.seconds||20));
+  return item.img?Math.max(60,base):base;
+}
+function timerDisplayText(){
+  if(!session||session.kind!=='blitz')return'';
+  if(timerPaused)return'⏸️ Timer wstrzymany';
+  if(timerPhase==='reading')return'📖 Czytanie: '+timerReadingLeft+' s';
+  if(timerPhase==='countdown')return'⏱️ '+timerLeft+' s'+(pool[current]?.img?' (diagram min. 60 s)':'');
+  if(timerPhase==='overtime')return'🌿 Po czasie +'+timerOvertime+' s — miękki timer, bez kary';
+  return'';
+}
+function paintTimer(){
+  const el=document.getElementById('adhdTimer');
+  if(el){
+    el.textContent=timerDisplayText();
+    el.classList.toggle('adhd-timer-danger',timerPhase==='countdown'&&timerLeft<=5&&!timerPaused);
+    el.classList.toggle('adhd-timer-soft',timerPhase==='overtime'||timerPhase==='reading');
+  }
+}
+function stopTimer(){
+  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+  timerPhase='idle';timerPaused=false;timerOvertime=0;
+}
+function pauseTimer(){
+  if(timerPhase==='idle'||timerPhase==='overtime')return false;
+  timerPaused=true;paintTimer();return true;
+}
+function resumeTimer(){
+  if(!timerPaused)return;
+  timerPaused=false;paintTimer();
+}
 function startTimer(){
   stopTimer();
   if(!session||session.kind!=='blitz')return;
-  timerTotal=Math.max(5,Math.min(60,+adhd().prefs.seconds||20));
+  const item=pool[current];if(!item)return;
+  timerQuestionId=item.id;
+  timerTotal=countdownSecondsFor(item);
   timerLeft=timerTotal;
-  const tick=()=>{
-    const el=document.getElementById('adhdTimer');
-    if(el){el.textContent=timerLeft+' s';el.classList.toggle('adhd-timer-danger',timerLeft<=5)}
-    if(timerLeft<=0){stopTimer();onTimeout();return}
-    timerLeft--;
-  };
-  tick();
-  timerHandle=setInterval(tick,1000);
+  timerReadingLeft=readingSecondsFor(item);
+  timerPhase=timerReadingLeft>0?'reading':'countdown';
+  paintTimer();
+  timerHandle=setInterval(()=>{
+    if(timerPaused||answered||examSimulator)return;
+    if(timerPhase==='reading'){
+      timerReadingLeft--;
+      if(timerReadingLeft<=0){timerPhase='countdown';timerLeft=timerTotal}
+      paintTimer();return;
+    }
+    if(timerPhase==='countdown'){
+      timerLeft--;
+      if(timerLeft<=0){
+        timerLeft=0;
+        if(adhd().prefs.softTimer){
+          timerPhase='overtime';timerOvertime=0;
+          toast('🌿 Czas minął, ale timer jest miękki: pytanie zostaje, bez kary i bez punktów za szybkość.');
+          feedbackFx(false);
+        }else{
+          paintTimer();onTimeout();return;
+        }
+      }
+      paintTimer();return;
+    }
+    if(timerPhase==='overtime'){timerOvertime++;paintTimer()}
+  },1000);
 }
 function onTimeout(){
   if(!session||answered||examSimulator)return;
   const item=pool[current];if(!item)return;
+  stopTimer();
+  answered=true;
   session.timeouts++;
-  const wrongIdx=item.a.findIndex((_,i)=>i!==item.correct);
-  toast('⏱️ Czas minął — liczę jako błąd i pokazuję wyjaśnienie.');
-  choose(wrongIdx<0?0:wrongIdx);
+  session.streak=0;
+  session.timeoutLog.push({id:item.id,dept:deptOf(item),at:Date.now()});
+  session.log.push({id:item.id,chosen:-1,correct:item.correct,isGood:false,timeout:true,conf:'none',sec:null,dept:deptOf(item)});
+  answersLog.push({id:item.id,chosen:-1,correct:item.correct,isGood:false,timeout:true});
+  const a=adhd();
+  a.totals.timeouts++;
+  const rec=a.timeoutsByQuestion[item.id]||(a.timeoutsByQuestion[item.id]={n:0,lastAt:0});
+  rec.n++;rec.lastAt=Date.now();
+  saveAdhd();
+  const buttons=[...document.querySelectorAll('#answers .answer')];
+  buttons.forEach(b=>b.disabled=true);
+  buttons[item.correct]?.classList.add('good');
   const fb=document.getElementById('feedback');
-  if(fb)fb.textContent='⏱️ Czas minął. '+fb.textContent;
+  if(fb){
+    fb.className='feedback bad';
+    fb.textContent='⏱️ Timeout — nie liczy się jako błąd wiedzy ani do SRS. Poprawna: '+String.fromCharCode(65+item.correct)+'. '+correctText(item);
+  }
+  document.getElementById('next')?.classList.remove('hidden');
+  const ok=document.getElementById('ok');if(ok)ok.textContent=correct;
+  const pctEl=document.getElementById('pct');
+  const knowledge=answersLog.filter(x=>!x.timeout).length;
+  if(pctEl)pctEl.textContent=(knowledge?Math.round(correct/knowledge*100):0)+'%';
+  showExplanationBox(item,-1,false);
+  feedbackFx(false);
+  updateHud();paintTimer();
+  if(typeof saveSession==='function')saveSession();
+}
+
+/* ---------- zoom diagramu: pełny ekran, pauza timera ---------- */
+let zoomScale=1,zoomX=0,zoomY=0,zoomPointers=new Map(),zoomPinchDist=0,zoomLastTap=0;
+function applyZoom(){
+  const img=document.getElementById('modalImg');
+  if(img)img.style.transform='translate('+zoomX+'px,'+zoomY+'px) scale('+zoomScale+')';
+  const label=document.getElementById('zoomLabel');
+  if(label)label.textContent=Math.round(zoomScale*100)+'% • timer wstrzymany';
+}
+function resetZoom(){zoomScale=1;zoomX=0;zoomY=0;applyZoom()}
+window.adhdZoomBy=function(factor){
+  zoomScale=Math.max(1,Math.min(6,zoomScale*factor));
+  if(zoomScale===1){zoomX=0;zoomY=0}
+  applyZoom();
+};
+window.adhdZoomReset=function(){resetZoom()};
+function ensureZoomUI(){
+  const modal=document.getElementById('imageModal');
+  const img=document.getElementById('modalImg');
+  if(!modal||!img||modal.dataset.zoomReady)return;
+  modal.dataset.zoomReady='1';
+  modal.classList.add('zoom-modal');
+  modal.onclick=e=>{if(e.target===modal)closeImage()};
+  const closeBtn=modal.querySelector('button');
+  if(closeBtn){closeBtn.className='secondary zoom-close';closeBtn.onclick=e=>{e.stopPropagation();closeImage()}}
+  const controls=document.createElement('div');
+  controls.className='zoom-controls';
+  controls.innerHTML='<button type="button" class="secondary" onclick="adhdZoomBy(1/1.35)" aria-label="Pomniejsz">−</button>'+
+    '<span id="zoomLabel">100% • timer wstrzymany</span>'+
+    '<button type="button" class="secondary" onclick="adhdZoomBy(1.35)" aria-label="Powiększ">+</button>'+
+    '<button type="button" class="secondary" onclick="adhdZoomReset()">Reset</button>';
+  controls.addEventListener('click',e=>e.stopPropagation());
+  modal.appendChild(controls);
+  img.draggable=false;
+  img.addEventListener('click',e=>{
+    e.stopPropagation();
+    const now=Date.now();
+    if(now-zoomLastTap<350){zoomScale=zoomScale>1?1:2.4;if(zoomScale===1){zoomX=0;zoomY=0}applyZoom()}
+    zoomLastTap=now;
+  });
+  img.addEventListener('wheel',e=>{
+    e.preventDefault();
+    window.adhdZoomBy(e.deltaY<0?1.15:1/1.15);
+  },{passive:false});
+  img.addEventListener('pointerdown',e=>{
+    img.setPointerCapture?.(e.pointerId);
+    zoomPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(zoomPointers.size===2){
+      const pts=[...zoomPointers.values()];
+      zoomPinchDist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+    }
+  });
+  img.addEventListener('pointermove',e=>{
+    if(!zoomPointers.has(e.pointerId))return;
+    const prev=zoomPointers.get(e.pointerId);
+    zoomPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(zoomPointers.size===2){
+      const pts=[...zoomPointers.values()];
+      const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(zoomPinchDist>0)window.adhdZoomBy(dist/zoomPinchDist);
+      zoomPinchDist=dist;
+    }else if(zoomScale>1){
+      zoomX+=e.clientX-prev.x;zoomY+=e.clientY-prev.y;applyZoom();
+    }
+  });
+  const release=e=>{zoomPointers.delete(e.pointerId);if(zoomPointers.size<2)zoomPinchDist=0};
+  img.addEventListener('pointerup',release);
+  img.addEventListener('pointercancel',release);
+}
+const _openImage=window.openImage;
+if(typeof _openImage==='function'){
+  window.openImage=function(src){
+    ensureZoomUI();resetZoom();pauseTimer();
+    _openImage(src);
+    const modal=document.getElementById('imageModal');
+    try{modal?.requestFullscreen?.().catch(()=>{})}catch(e){}
+    applyZoom();
+  };
+}
+const _closeImage=window.closeImage;
+if(typeof _closeImage==='function'){
+  window.closeImage=function(){
+    _closeImage();resetZoom();resumeTimer();
+    try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}
+  };
 }
 
 /* ---------- render: reset pewności, timer, HUD ---------- */
@@ -221,6 +580,7 @@ window.render=function(){
   questionShownAt=Date.now();
   _render();
   updateHud();
+  decorateTwinQuestion(pool[current]);
   startTimer();
   if(session&&adhd().prefs.voiceAuto)setTimeout(()=>adhdSpeak(true),250);
 };
@@ -240,6 +600,9 @@ function oneSentenceExplanation(q,idx){
   return {sentence:first||('Poprawna odpowiedź: '+correctText(q)+'.'),memory};
 }
 function mnemonicFor(q){
+  if(activeMachine==='cranes'&&(q.id===670||q.id===671)){
+    return 'Kotwica: przeciążenie = powyżej 100%, czerwona i ciągły; ostrzeżenie = 90–95%, żółta i przerywany. Żółty ostrzega i pika, czerwony alarmuje i wyje.';
+  }
   const all=(clean(q.q)+' '+correctText(q)).toLowerCase();
   if(/110\s*kv|linii napowietrznej|elektroenergetycznej/.test(all)){
     return 'Ciąg odległości 3–5–10–15–30 m, granice włącznie: 110 kV to jeszcze 15 m, 30 m dopiero powyżej 110 kV.';
@@ -295,6 +658,8 @@ function insertRepair(item){
 if(typeof addAnswerEffect==='function'){
   addAnswerEffect(({item,idx,isGood,elapsed})=>{
     if(examSimulator||mode!=='learn')return;
+    const wasOvertime=timerPhase==='overtime';
+    const overtimeSec=wasOvertime?timerOvertime:0;
     stopTimer();
     const conf=pendingConf||'none';
     const cleanError=conf==='sure'&&!isGood;
@@ -310,13 +675,16 @@ if(typeof addAnswerEffect==='function'){
     }
     if(!session){showExplanationBox(item,idx,isGood);return}
     const s=session;
-    s.log.push({id:item.id,chosen:idx,correct:item.correct,isGood:!!isGood,conf,sec:elapsed||null,dept:deptOf(item)});
+    s.log.push({id:item.id,chosen:idx,correct:item.correct,isGood:!!isGood,conf,sec:elapsed||null,dept:deptOf(item),overtime:wasOvertime,overtimeSec});
     s.conf[conf].n++;if(isGood)s.conf[conf].ok++;
     const cal=calibrationPoints(conf,isGood);
     s.calibrationPoints+=cal;s.calibrationMax+=5;
+    if(wasOvertime){s.overtimeAnswers++;adhd().totals.overtimeAnswers++}
+    if(s.kind==='twins')s.twinResults[item.id]={isGood:!!isGood,chosen:idx,conf};
     if(isGood){
       s.streak++;s.bestStreak=Math.max(s.bestStreak,s.streak);s.wrongStreak=0;
-      s.points+=10*multiplier()+cal;
+      /* miękki timer po czasie: bez punktów za szybkość/mnożnika, bez kary */
+      s.points+=(wasOvertime?10:10*multiplier())+cal;
       if(s.kind==='boss'&&!s.bossDefeated){
         const dmg=s.streak>=3?2:1;
         s.bossHp-=dmg;
@@ -342,11 +710,16 @@ if(typeof addAnswerEffect==='function'){
       }
     }
     const a=adhd();
-    a.totals.points+=isGood?10*multiplier()+cal:cal;
+    a.totals.points+=isGood?(wasOvertime?10:10*multiplier())+cal:cal;
     a.totals.calibrationPoints+=cal;a.totals.answers++;
     saveAdhd();
     feedbackFx(isGood);
     showExplanationBox(item,idx,isGood);
+    showTwinCompare(item);
+    if(wasOvertime){
+      const fb=document.getElementById('feedback');
+      if(fb)fb.textContent+=' 🌿 Odpowiedź po czasie: bez kary, bez punktów za szybkość.';
+    }
     if(cleanError){
       const box=document.getElementById('adhdExplain');
       if(box)box.insertAdjacentHTML('afterbegin','<div class="adhd-clean-error">🎯 <b>Czysty błąd</b> (pewny + źle) — najcenniejszy rodzaj błędu. Wraca w SRS szybciej, z wyjaśnieniem granicy poniżej.</div>');
@@ -551,15 +924,24 @@ function measurementHTML(){
     ${post.length<3?'Za mało sesji na werdykt — zbieramy dane.':'To dane z Twoich sesji, nie obietnica — patrz trend, nie jedną sesję.'}</p>`;
 }
 function sessionReportText(s,answeredCount,completed,durationSec){
-  const wrong=s.log.filter(x=>!x.isGood);
+  const wrong=s.log.filter(x=>!x.isGood&&!x.timeout);
   const lines=[
     '🧾 Raport ADHD '+ADHD_VERSION+' — '+MODES[s.kind].name+' ('+MACHINE_META[activeMachine].name+')',
     'Wynik: '+correct+'/'+answeredCount+' ('+pct(correct,answeredCount)+'%) • punkty: '+s.points+' • czas: '+Math.floor(durationSec/60)+' min '+(durationSec%60)+' s • '+(completed?'ukończona':'przerwana bez kary'),
-    'Seria: najlepsza '+s.bestStreak+' • maks. błędów z rzędu '+s.maxWrongStreak+(s.timeouts?' • timeouty '+s.timeouts:''),
+    'Seria: najlepsza '+s.bestStreak+' • maks. błędów z rzędu '+s.maxWrongStreak+(s.timeouts?' • timeouty '+s.timeouts+' (nie błędy wiedzy)':'')+(s.overtimeAnswers?' • odpowiedzi po czasie '+s.overtimeAnswers+' (miękki timer, bez kary)':''),
     'Kalibracja pewności: '+(calibrationSummary(s)||'brak oznaczeń pewności')+' • punkty kalibracji '+s.calibrationPoints+'/'+s.calibrationMax,
   ];
   if(s.kind==='boss')lines.push('Boss działu '+(s.bossDept||'')+': '+(s.bossDefeated?'POKONANY 🏆':'HP zostało '+Math.max(0,s.bossHp)+'/'+s.bossMax));
   if(s.kind==='repair')lines.push('Naprawione pytania (2× dobrze): '+[...s.repairedIds].join(', ')||'brak');
+  if(s.kind==='twins'){
+    const done=s.twinPairs.filter(pair=>s.twinResults[pair.a.id]&&s.twinResults[pair.b.id]);
+    const both=done.filter(pair=>s.twinResults[pair.a.id].isGood&&s.twinResults[pair.b.id].isGood);
+    const one=done.filter(pair=>s.twinResults[pair.a.id].isGood!==s.twinResults[pair.b.id].isGood);
+    lines.push('👯 Bliźniaki: par '+done.length+'/'+s.twinPairs.length+' • obie dobrze '+both.length+' • tylko jedna dobrze '+one.length+' • żadna '+(done.length-both.length-one.length));
+    done.forEach((pair,i)=>{
+      lines.push('- Para '+(i+1)+' pyt. '+pair.a.id+'/'+pair.b.id+': kotwica A „'+twinAnchorFor(pair,pair.a).join(', ')+'” '+(s.twinResults[pair.a.id].isGood?'✅':'❌')+', kotwica B „'+twinAnchorFor(pair,pair.b).join(', ')+'” '+(s.twinResults[pair.b.id].isGood?'✅':'❌')+'. '+twinRule(pair));
+    });
+  }
   if(s.cleanErrors.length){
     lines.push('🎯 Czyste błędy (pewny + źle):');
     s.cleanErrors.forEach(x=>{
@@ -571,7 +953,7 @@ function sessionReportText(s,answeredCount,completed,durationSec){
     lines.push('Błędy: '+wrong.map(x=>'pyt. '+x.id+' ['+x.dept+', pewność: '+x.conf+']').join('; '));
   }
   const byDept={};
-  s.log.forEach(x=>{byDept[x.dept]=byDept[x.dept]||{n:0,ok:0};byDept[x.dept].n++;if(x.isGood)byDept[x.dept].ok++});
+  s.log.filter(x=>!x.timeout).forEach(x=>{byDept[x.dept]=byDept[x.dept]||{n:0,ok:0};byDept[x.dept].n++;if(x.isGood)byDept[x.dept].ok++});
   lines.push('Działy: '+Object.entries(byDept).map(([d,v])=>d+' '+v.ok+'/'+v.n).join(' • '));
   lines.push('Co dalej: '+(s.cleanErrors.length?'najpierw czyste błędy w SRS, potem porcja SRS.':wrong.length?'naprawa błędów, potem porcja SRS.':'czysto — boss kolejnego działu albo symulator.'));
   return lines.join('\n');
@@ -584,15 +966,18 @@ window.finish=function(completed=false,skipConfirm=false){
   const result=document.getElementById('result');
   if(!s||s.finished||!result||result.classList.contains('hidden')||!answersLog.length){session=null;updateHud();return}
   s.finished=true;
-  const answeredCount=answersLog.length;
+  const answeredCount=answersLog.filter(x=>!x.timeout).length;
   const durationSec=Math.max(1,Math.round((Date.now()-s.startedAt)/1000));
   const deptStats={};
-  s.log.forEach(x=>{deptStats[x.dept]=deptStats[x.dept]||{n:0,ok:0};deptStats[x.dept].n++;if(x.isGood)deptStats[x.dept].ok++});
+  s.log.filter(x=>!x.timeout).forEach(x=>{deptStats[x.dept]=deptStats[x.dept]||{n:0,ok:0};deptStats[x.dept].n++;if(x.isGood)deptStats[x.dept].ok++});
+  const twinDone=s.kind==='twins'?s.twinPairs.filter(pair=>s.twinResults[pair.a.id]&&s.twinResults[pair.b.id]):[];
+  const twinBoth=twinDone.filter(pair=>s.twinResults[pair.a.id].isGood&&s.twinResults[pair.b.id].isGood).length;
+  if(s.kind==='twins'&&twinDone.length){const aa=adhd();aa.totals.twinPairs+=twinDone.length;aa.totals.twinPairsBoth+=twinBoth}
   const record={
     at:new Date().toISOString(),kind:s.kind,machine:activeMachine,
     machineName:MACHINE_META[activeMachine].name,answered:answeredCount,correct,
     pct:pct(correct,answeredCount),maxWrongStreak:s.maxWrongStreak,bestStreak:s.bestStreak,
-    completed:!!completed,durationSec,points:s.points,timeouts:s.timeouts,
+    completed:!!completed,durationSec,points:s.points,timeouts:s.timeouts,overtimeAnswers:s.overtimeAnswers||0,twinPairs:twinDone.length,twinPairsBoth:twinBoth,
     calibrationPoints:s.calibrationPoints,calibrationMax:s.calibrationMax,
     calibrationPct:pct(s.calibrationPoints,s.calibrationMax),
     conf:JSON.parse(JSON.stringify(s.conf)),deptStats,
@@ -609,10 +994,11 @@ window.finish=function(completed=false,skipConfirm=false){
   el.id='adhdSessionReport';el.className='session-kind-summary adhd-report';
   el.innerHTML=`
     <b>${MODES[s.kind].icon} Raport ADHD — ${MODES[s.kind].name}: ${correct}/${answeredCount} (${record.pct}%)</b>
-    <p class="small">⭐ ${s.points} pkt • 🔥 najlepsza seria ${s.bestStreak} • maks. błędów z rzędu ${s.maxWrongStreak} • ⏱️ ${Math.floor(durationSec/60)} min ${durationSec%60} s${s.timeouts?' • timeouty '+s.timeouts:''}</p>
+    <p class="small">⭐ ${s.points} pkt • 🔥 najlepsza seria ${s.bestStreak} • maks. błędów z rzędu ${s.maxWrongStreak} • ⏱️ ${Math.floor(durationSec/60)} min ${durationSec%60} s${s.timeouts?' • timeouty '+s.timeouts+' (nie błędy wiedzy)':''}${s.overtimeAnswers?' • po czasie '+s.overtimeAnswers+' (bez kary)':''}</p>
     <p class="small"><b>Kalibracja pewności:</b> ${esc(calibrationSummary(s)||'brak oznaczeń — następnym razem zaznacz Pewny / Waham się / Strzał przed odpowiedzią')} • punkty ${s.calibrationPoints}/${s.calibrationMax}</p>
     ${s.kind==='boss'?`<p class="small">👹 Boss działu ${esc(s.bossDept||'')}: ${s.bossDefeated?'<b>POKONANY 🏆</b>':'HP zostało '+Math.max(0,s.bossHp)+'/'+s.bossMax}</p>`:''}
     ${s.kind==='repair'?`<p class="small">🩹 Naprawione (2× dobrze): ${s.repairedIds.size}${s.repairedIds.size?' — pytania '+[...s.repairedIds].join(', '):''}</p>`:''}
+    ${s.kind==='twins'?`<p class="small">👯 <b>Bliźniaki:</b> par ${twinDone.length}/${s.twinPairs.length} • obie dobrze ${twinBoth} • rozróżnianie ${twinDone.length?Math.round(twinBoth/twinDone.length*100):0}%</p>`:''}
     ${s.cleanErrors.length?`<p class="small">🎯 <b>Czyste błędy:</b> ${s.cleanErrors.map(x=>'pyt. '+x.id).join(', ')} — wracają w SRS szybciej.</p>`:''}
     <div class="adhd-dept-progress"><b>📈 Postęp działów po sesji</b>${deptProgressRows()}</div>
     ${measurementHTML()}
@@ -704,7 +1090,7 @@ function aggregateSummary(list){
     bestStreak:list.reduce((x,s)=>Math.max(x,+s.bestStreak||0),0),
     maxWrongStreak:list.reduce((x,s)=>Math.max(x,+s.maxWrongStreak||0),0),
     avgMaxWrongStreak:list.length?Math.round(sum(s=>s.maxWrongStreak)/list.length*10)/10:0,
-    timeouts:sum(s=>s.timeouts),completed:list.filter(s=>s.completed).length,
+    timeouts:sum(s=>s.timeouts),overtimeAnswers:sum(s=>s.overtimeAnswers),twinPairs:sum(s=>s.twinPairs),twinPairsBoth:sum(s=>s.twinPairsBoth),completed:list.filter(s=>s.completed).length,
     interrupted:list.filter(s=>!s.completed).length,durationSec:sum(s=>s.durationSec),
     points:sum(s=>s.points)
   };
@@ -714,7 +1100,7 @@ function aggregateRecommendation(cur){
   const weak=Object.entries(cur.depts).filter(([,v])=>v.n>=5).sort((a,b)=>pct(a[1].ok,a[1].n)-pct(b[1].ok,b[1].n))[0];
   if(cur.cleanErrors>=3)return 'zacznij od naprawy czystych błędów w SRS, potem jedna Błyskawica 10 pytań.';
   if(weak&&pct(weak[1].ok,weak[1].n)<70)return 'następna sesja: Boss działu „'+weak[0]+'” albo naprawa błędów z tego działu.';
-  if(cur.timeouts>=Math.max(3,cur.answered*0.15))return 'wydłuż timer Błyskawicy o jeden stopień i zrób 10 pytań z zaznaczaniem pewności.';
+  if(cur.timeouts>=Math.max(3,cur.answered*0.15))return 'zostaw miękki timer i czas na czytanie, potem zrób 10 pytań z zaznaczaniem pewności.';
   if(cur.conf.none.n>cur.answered*0.5)return 'następna Błyskawica 10 pytań z obowiązkowym zaznaczaniem Pewny / Waham się / Strzał.';
   if(cur.interrupted>cur.completed)return 'następna sesja krótsza: Błyskawica 10 pytań, stop przy pierwszym wkurwie, bez kary.';
   return 'utrzymaj rytm: jedna Błyskawica 10 pytań albo Boss najsłabszego działu.';
@@ -732,7 +1118,8 @@ function aggregateReportText(range=aggregateRange(),now=Date.now()){
     'Działy: '+(Object.entries(cur.depts).sort((a,b)=>pct(a[1].ok,a[1].n)-pct(b[1].ok,b[1].n)).map(([d,v])=>d+' '+v.ok+'/'+v.n+' ('+pct(v.ok,v.n)+'%)').join(' • ')||'brak szczegółów działów w zapisanych sesjach'),
     '🎯 Czyste błędy: '+cur.cleanErrors,
     'Kalibracja pewności: '+(calibrationSummary({conf:cur.conf})||'brak oznaczeń pewności')+' • punkty kalibracji '+cur.calibrationPoints+'/'+cur.calibrationMax+' ('+cur.calibrationPct+'%)',
-    'Serie: najlepsza '+cur.bestStreak+' • maks. błędów z rzędu '+cur.maxWrongStreak+' (śr. maks. '+cur.avgMaxWrongStreak+') • timeouty '+cur.timeouts,
+    'Serie: najlepsza '+cur.bestStreak+' • maks. błędów z rzędu '+cur.maxWrongStreak+' (śr. maks. '+cur.avgMaxWrongStreak+') • timeouty '+cur.timeouts+' (nie błędy wiedzy) • odpowiedzi po czasie '+cur.overtimeAnswers+' (miękki timer)',
+    '👯 Bliźniaki: par '+cur.twinPairs+' • obie dobrze '+cur.twinPairsBoth+(cur.twinPairs?' ('+pct(cur.twinPairsBoth,cur.twinPairs)+'%)':''),
     'Ukończenia: '+cur.completed+' ukończonych • '+cur.interrupted+' przerwanych bez kary'
   ];
   if(prev.sessions){
@@ -786,7 +1173,7 @@ window.showAdhdPanel=function(){
 };
 function renderAdhdPanel(){
   const panel=document.getElementById('adhdPanel');if(!panel||panel.classList.contains('hidden'))return;
-  const a=adhd(),d=weakestDept(),hard=hardPoolList();
+  const a=adhd(),d=weakestDept(),hard=hardPoolList(),twinPairs=detectTwinPairs();
   const cleanCount=Object.keys(a.cleanErrors).length;
   const voiceOk=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
   const ttsOk='speechSynthesis' in window;
@@ -806,6 +1193,7 @@ function renderAdhdPanel(){
           <b>${m.icon} ${m.name}</b><small>${m.desc}</small>
           ${kind==='boss'&&d?`<small>🎯 Cel: ${esc(d.name)} (${d.pct===null?'—':d.pct+'%'})</small>`:''}
           ${kind==='hard'?`<small>🧗 W puli teraz: ${hard.length} pytań</small>`:''}
+          ${kind==='twins'?`<small>👯 Wykrytych par w module: ${twinPairs.length} • sesja 5 par / 10 pytań</small>`:''}
         </button>`).join('')}
     </div>
     <h2 style="margin-top:16px">Ustawienia bodźców</h2>
@@ -813,12 +1201,16 @@ function renderAdhdPanel(){
       <button class="secondary" onclick="adhdTogglePref('sound')">${a.prefs.sound?'🔔 Dźwięk: WŁ':'🔕 Dźwięk: WYŁ'}</button>
       <button class="secondary" onclick="adhdTogglePref('vibrate')">${a.prefs.vibrate?'📳 Wibracja: WŁ':'📴 Wibracja: WYŁ'}</button>
       <button class="secondary" onclick="adhdTogglePref('voiceAuto')">${a.prefs.voiceAuto?'🔊 Auto-czytanie: WŁ':'🔇 Auto-czytanie: WYŁ'}</button>
+      <button class="secondary" onclick="adhdTogglePref('softTimer')">${a.prefs.softTimer?'🌿 Timer miękki: WŁ':'⏱️ Timer twardy: WŁ'}</button>
+      <button class="secondary" onclick="adhdTogglePref('readingTime')">${a.prefs.readingTime?'📖 Czas na czytanie: WŁ':'📖 Czas na czytanie: WYŁ'}</button>
       <label class="small">Timer błyskawicy:
         <select onchange="adhdSetSeconds(this.value)">
           ${[10,15,20,30,45].map(s=>`<option value="${s}"${+a.prefs.seconds===s?' selected':''}>${s} s/pytanie</option>`).join('')}
         </select></label>
     </div>
     <p class="small" style="margin-top:10px">🎤 Głos: czytanie pytań ${ttsOk?'dostępne':'niedostępne w tej przeglądarce'} • odpowiadanie głosem ${voiceOk?'dostępne (powiedz A/B/C/D)':'niedostępne w tej przeglądarce — na Androidzie zwykle działa w Chrome; fallback to klikanie'}.</p>
+    <p class="small">⏱️ Timer Błyskawicy: najpierw czas na przeczytanie pytania i odpowiedzi, diagramy minimum 60 s, zoom diagramu pauzuje timer. Timer miękki po czasie zostawia pytanie bez kary i bez punktów za szybkość; twardy timeout liczy się osobno, nie jako błąd wiedzy ani SRS.</p>
+    <p class="small">👯 Bliźniaki: wykrytych par w tym module: <b>${twinPairs.length}</b>. Sesja pokazuje pytanie A, potem bliźniaka B, podświetla słowo kotwicy i raportuje rozróżnianie par.</p>
     <p class="small">⏸️ Twardy stop: po 3 błędach z rzędu sesja ADHD zatrzymuje się na przerwę (woda, ruch) albo świadome kontynuowanie. Koniec sesji zawsze bez kary.</p>
     <p class="small">🎯 Pewność: zaznacz Pewny / Waham się / Strzał przed odpowiedzią. Punkty kalibracji nagradzają uczciwą pewność, a czysty błąd (pewny + źle) wraca w SRS szybciej.</p>
     ${aggregateReportHTML()}
@@ -835,7 +1227,7 @@ function ensureAdhdUI(){
   if(dash&&!document.getElementById('adhdHomeBtn')){
     const btn=document.createElement('button');
     btn.id='adhdHomeBtn';btn.className='adhd-home-btn';btn.onclick=()=>showAdhdPanel();
-    btn.innerHTML='⚡ ADHD 8.2<small>błyskawica • boss działu • naprawa błędów • trudne pytania • głos</small>';
+    btn.innerHTML='⚡ ADHD 8.3<small>błyskawica • bliźniaki • boss działu • naprawa błędów • trudne pytania • głos</small>';
     const cont=document.getElementById('homeContinueBtn');
     if(cont&&cont.parentNode===dash)dash.insertBefore(btn,cont.nextSibling);else dash.prepend(btn);
   }
@@ -859,5 +1251,10 @@ window.ADHD_VERSION=ADHD_VERSION;
 window.__adhdHardPool=hardPoolList;
 window.__adhdParseVoice=parseVoiceAnswer;
 window.__adhdAggregateReportText=aggregateReportText;
+window.__adhdTwinPairs=detectTwinPairs;
+window.__adhdChooseTwinPairs=chooseTwinPairs;
+window.__adhdTimerState=()=>({phase:timerPhase,left:timerLeft,total:timerTotal,readingLeft:timerReadingLeft,overtime:timerOvertime,paused:timerPaused});
+window.__adhdReadingSeconds=readingSecondsFor;
+window.__adhdCountdownSeconds=countdownSecondsFor;
 window.__adhdAllSessions=allAdhdSessions;
 })();

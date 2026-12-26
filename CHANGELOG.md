@@ -1,3 +1,11 @@
+## 8.3.0 — Bliźniaki i timer, który nie zjada dobrych odpowiedzi
+
+- Nowy tryb ADHD „👯 Bliźniaki”: 5 par podobnych pytań (A, potem bliźniak B), automatyczne wykrywanie par po podobieństwie treści i różnicach odpowiedzi, podświetlone słowo kotwicy, wyjaśnienie kotwicy po parze i raport rozróżniania. Ręcznie zweryfikowana para żurawi 670/671: przeciążenie powyżej 100% = czerwona + ciągły, ostrzeżenie 90–95% = żółta + przerywany.
+- Błyskawica: najpierw czas na przeczytanie pytania i odpowiedzi, proporcjonalny do długości tekstu; pytania z diagramem minimum 60 s.
+- Diagram na pełny ekran z zoomem (+/−, reset, pinch, przeciąganie, dwuklik); timer pauzuje się podczas zoomu.
+- Timer miękki jako opcja domyślnie włączona: po czasie pytanie zostaje, bez kary i bez punktów za szybkość/mnożnika. Timer twardy: timeout liczy się osobno w statystykach i raportach, nie jako błąd wiedzy, nie do SRS i nie do twardego stopu.
+- Przyciski pewności Pewny / Waham się / Strzał bez zmian. Pytania, klucze, postępy, SRS i ustawienia zachowane; nowe dane addytywnie w state.adhd.
+
 ## 8.2.0 — Zbiorowy raport dla Muse
 
 - Zbiorowy raport ADHD dla Muse z ostatnich 7 dni albo ostatnich 5/10/20 sesji, kopiowalny jednym przyciskiem z panelu ADHD i gotowy do wklejenia na czacie.
