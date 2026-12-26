@@ -116,7 +116,7 @@ function renderFlash(){
   const q=flashPool[flashIdx];
   box.innerHTML=`<div class="super-flash-card">
     <div class="small">Fiszka ${flashIdx+1}/${flashPool.length} • pytanie ${q.id} • ${esc(typeof mentorCategory==='function'?mentorCategory(q.q):'')}</div>
-    <h3>${esc(clean(q.q))}</h3>${q.img?`<img class="qimg" src="${esc(q.img)}" alt="Rysunek do pytania" onclick="openImage('${esc(q.img)}')">`:''}
+    <h3>${esc(clean(q.q))}</h3>${q.img?`<img class="qimg" src="${esc(resolveImg(q.img))}" alt="Rysunek do pytania" onclick="openImage(this.src)">`:''}
     ${flashRevealed?`<div class="feedback good" style="display:block">✅ ${esc(clean(q.correctText||q.a[q.correct]))}</div>
       <div class="row"><button onclick="superFlashGrade(true)">Umiem</button><button class="secondary" onclick="superFlashGrade(false)">Jeszcze nie</button><button class="secondary" onclick="hideSuper();startSingleQuestion(${q.id})">Ćwicz jako ABC</button></div>`
     :`<button onclick="superFlashReveal()">Pokaż odpowiedź</button>`}

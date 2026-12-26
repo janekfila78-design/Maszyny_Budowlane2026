@@ -29,8 +29,11 @@ const MACHINE_META={
   cranes:{name:'Żurawie wieżowe',short:'Żurawie',emoji:'🏗️',questions:CRANE_QUESTIONS,images:310,key:'udt_zurawie_v2',session:'udt_zurawie_v2_session'},
   excavators:{name:'Koparki jednonaczyniowe kl. I',short:'Koparki',emoji:'🚜',questions:EXCAVATOR_QUESTIONS,images:50,key:'udt_koparki_kl1_v1',session:'udt_koparki_kl1_v1_session'},
   backhoes:{name:'Koparkoładowarki kl. III',short:'Koparkoład.',emoji:'🚜',questions:BACKHOE_QUESTIONS,images:50,key:'udt_koparkoladowarki_kl3_v1',session:'udt_koparkoladowarki_kl3_v1_session'},
-  loaders:{name:'Ładowarki jednonaczyniowe kl. I',short:'Ładowarki',emoji:'🚜',questions:LOADER_QUESTIONS,images:50,key:'udt_ladowarki_kl1_v1',session:'udt_ladowarki_kl1_v1_session'}
+  loaders:{name:'Ładowarki jednonaczyniowe kl. I',short:'Ładowarki',emoji:'🚜',questions:LOADER_QUESTIONS,images:50,key:'udt_ladowarki_kl1_v1',session:'udt_ladowarki_kl1_v1_session'},
+  forklifts2:{name:'Wózki widłowe II WJO',short:'Wózki II',emoji:'🛺',questions:FORKLIFT2_QUESTIONS,images:290,key:'udt_wozki_ii_wjo_v1',session:'udt_wozki_ii_wjo_v1_session'},
+  forklifts1:{name:'Wózki specjalizowane I WJO',short:'Wózki I',emoji:'🛺',questions:FORKLIFT1_QUESTIONS,images:74,key:'udt_wozki_i_wjo_v1',session:'udt_wozki_i_wjo_v1_session'}
 };
+function resolveImg(src){if(!src)return '';if(src.startsWith('wozek:'))return (typeof FORKLIFT_IMAGES!=='undefined'&&FORKLIFT_IMAGES[src.slice(6)])||'';return src}
 const HAD_ACTIVE_MACHINE=!!localStorage.getItem('udt_active_machine');
 let activeMachine=localStorage.getItem('udt_active_machine')||'cranes';
 if(!MACHINE_META[activeMachine])activeMachine='cranes';
@@ -54,6 +57,8 @@ function updateMachineUI(){
   document.getElementById('machineExcavators')?.classList.toggle('active',activeMachine==='excavators');
   document.getElementById('machineBackhoes')?.classList.toggle('active',activeMachine==='backhoes');
   document.getElementById('machineLoaders')?.classList.toggle('active',activeMachine==='loaders');
+  document.getElementById('machineForklifts2')?.classList.toggle('active',activeMachine==='forklifts2');
+  document.getElementById('machineForklifts1')?.classList.toggle('active',activeMachine==='forklifts1');
   updateModuleBadges();
 }
 function setMachine(id){
@@ -199,7 +204,7 @@ function moduleMasteryPercent(id){
   return Math.round(sum/Math.max(1,m.questions.length)*100)
 }
 function updateModuleBadges(){
-  const map={cranes:'badgeCranes',excavators:'badgeExcavators',backhoes:'badgeBackhoes',loaders:'badgeLoaders'};
+  const map={cranes:'badgeCranes',excavators:'badgeExcavators',backhoes:'badgeBackhoes',loaders:'badgeLoaders',forklifts2:'badgeForklifts2',forklifts1:'badgeForklifts1'};
   for(const [id,elid] of Object.entries(map)){const el=document.getElementById(elid);if(!el)continue;const pct=id===activeMachine?masteryPercent():moduleMasteryPercent(id);el.classList.toggle('hidden',pct<90);el.title=`Opanowanie: ${pct}%`}
 }
 function isWeakQuestion(q){
@@ -301,7 +306,7 @@ let answerStartedAt=Date.now();
 const answerEffects=[];
 function addAnswerEffect(fn){if(typeof fn==='function'&&!answerEffects.includes(fn))answerEffects.push(fn)}
 function runAnswerEffects(ctx){for(const fn of answerEffects){try{fn(ctx)}catch(e){console.warn('Answer effect failed',e)}}}
-function render(){answerStartedAt=Date.now();answered=false;const item=pool[current],saved=examAnswers[current];if(examSimulator&&saved)answered=true;document.getElementById('qid').textContent=`Pytanie ${item.id}`;document.getElementById('q').textContent=clean(item.q);document.getElementById('pos').textContent=`${current+1}/${pool.length}`;document.getElementById('ok').textContent=examSimulator?'—':correct;document.getElementById('pct').textContent=examSimulator?'—':`${Math.round(correct/Math.max(1,answersLog.length)*100)||0}%`;document.getElementById('bar').style.width=`${(examSimulator?(current+1):current)/pool.length*100}%`;document.getElementById('feedback').className='feedback';document.getElementById('feedback').textContent='';document.getElementById('next').classList.add('hidden');document.getElementById('favBtn').textContent=state.favorites.includes(item.id)?'★':'☆';document.getElementById('noteText').value=state.notes[item.id]||'';const imageBox=document.getElementById('imageBox');imageBox.innerHTML='';if(item.img){const img=document.createElement('img');img.className='qimg';img.src=item.img;img.alt='Rysunek do pytania';img.onclick=()=>openImage(item.img);imageBox.appendChild(img)}const box=document.getElementById('answers');box.innerHTML='';item.a.forEach((ans,idx)=>{const b=document.createElement('button');b.className='answer';b.textContent=`${String.fromCharCode(65+idx)}. ${clean(ans)}`;if(saved&&saved.chosen===idx)b.classList.add('selected');b.onclick=()=>choose(idx);box.appendChild(b)});renderExamNavigator();window.scrollTo({top:0,behavior:'smooth'})}
+function render(){answerStartedAt=Date.now();answered=false;const item=pool[current],saved=examAnswers[current];if(examSimulator&&saved)answered=true;document.getElementById('qid').textContent=`Pytanie ${item.id}`;document.getElementById('q').textContent=clean(item.q);document.getElementById('pos').textContent=`${current+1}/${pool.length}`;document.getElementById('ok').textContent=examSimulator?'—':correct;document.getElementById('pct').textContent=examSimulator?'—':`${Math.round(correct/Math.max(1,answersLog.length)*100)||0}%`;document.getElementById('bar').style.width=`${(examSimulator?(current+1):current)/pool.length*100}%`;document.getElementById('feedback').className='feedback';document.getElementById('feedback').textContent='';document.getElementById('next').classList.add('hidden');document.getElementById('favBtn').textContent=state.favorites.includes(item.id)?'★':'☆';document.getElementById('noteText').value=state.notes[item.id]||'';const imageBox=document.getElementById('imageBox');imageBox.innerHTML='';if(item.img){const img=document.createElement('img');img.className='qimg';img.src=resolveImg(item.img);img.alt='Rysunek do pytania';img.onclick=()=>openImage(resolveImg(item.img));imageBox.appendChild(img)}const box=document.getElementById('answers');box.innerHTML='';item.a.forEach((ans,idx)=>{const b=document.createElement('button');b.className='answer';b.textContent=`${String.fromCharCode(65+idx)}. ${clean(ans)}`;if(saved&&saved.chosen===idx)b.classList.add('selected');b.onclick=()=>choose(idx);box.appendChild(b)});renderExamNavigator();window.scrollTo({top:0,behavior:'smooth'})}
 function renderExamNavigator(){const nav=document.getElementById('examNavigator');if(!nav)return;if(!examSimulator){nav.innerHTML='';return}nav.innerHTML=pool.map((q,i)=>`<button aria-label="Pytanie ${i+1}${examAnswers[i]?', odpowiedziane':', bez odpowiedzi'}${examFlags.has(i)?', oznaczone':''}" class="${i===current?'current ':''}${examAnswers[i]?'done ':'unanswered '}${examFlags.has(i)?'flagged':''}" onclick="goToExamQuestion(${i})">${i+1}</button>`).join('');const f=document.getElementById('flagBtn');if(f)f.textContent=examFlags.has(current)?'🚩 Oznaczone':'🚩 Oznacz';updateExamStatus()}
 function updateExamStatus(){if(!examSimulator)return;const answered=Object.keys(examAnswers).length;document.getElementById('examAnswered').textContent=answered;document.getElementById('examUnanswered').textContent=pool.length-answered;document.getElementById('examFlagged').textContent=examFlags.size}
 function goToExamQuestion(i){if(!examSimulator||i<0||i>=pool.length)return;current=i;render();saveSession()}
@@ -392,7 +397,7 @@ function openQuestionDetail(id){
   const x=state.stats[id],note=state.notes[id]||'';
   const attempts=Number(x?.attempts)||0;
   let html=`<div class="toolbar"><h1>Pytanie ${id}</h1><button class="secondary" onclick="showQuestionBrowser()">Wróć</button></div><div class="question">${escapeHtml(clean(q.q))}</div>`;
-  if(q.img)html+=`<img class="qimg" src="${q.img}" onclick="openImage(this.src)">`;
+  if(q.img)html+=`<img class="qimg" src="${resolveImg(q.img)}" onclick="openImage(this.src)">`;
   // 7.6.1: podgląd nie zdradza poprawnej odpowiedzi i nie liczy się do postępu.
   html+=q.a.map((a,i)=>`<div class="detail-answer" data-detail-answer="${i}"><b>${letter(i)}.</b> ${escapeHtml(clean(a))}<span class="detail-correct-mark hidden"> ✓ poprawna</span></div>`).join('');
   html+=`<div class="row" style="margin-top:10px"><button class="secondary" id="revealDetailBtn" onclick="revealDetailAnswer(${id})">👁️ Pokaż poprawną odpowiedź</button></div>`;

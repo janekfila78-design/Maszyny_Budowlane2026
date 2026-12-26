@@ -1,11 +1,11 @@
-/* UDT Trainer 8.0.0 — przebudowa ADHD.
+/* UDT Trainer 8.1.0 — przebudowa ADHD + wózki I/II WJO.
    Zasada jak poprzednie warstwy: nie zmienia pytań, kluczy odpowiedzi ani
    zapisanych postępów. Nowe dane żyją addytywnie w state.adhd (bieżący moduł).
    Sesje idą przez istniejące startNew()/choose(), więc odpowiedzi zapisują
    się do SRS i statystyk dokładnie tak samo jak w zwykłej nauce. */
 (function(){
 'use strict';
-const ADHD_VERSION='8.0.0';
+const ADHD_VERSION='8.1.0';
 const MODES={
   blitz:{icon:'⚡',name:'Błyskawica',desc:'10 pytań, timer na pytanie, dźwięk i wibracja od razu.'},
   boss:{icon:'👹',name:'Boss działu',desc:'20 pytań z najsłabszego działu. Dobre odpowiedzi zbijają pasek życia bossa.'},

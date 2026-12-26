@@ -1,3 +1,10 @@
+## 8.1.0 — Wózki widłowe I WJO i II WJO
+- Nowy moduł „Wózki widłowe II WJO”: 527 pytań z oficjalnej bazy UDT zaktualizowanej 20.11.2026 (PDF cz. 1/2 i 2/2 z 10.11.2026), w tym 290 pytań z rysunkiem. Treść pytań i odpowiedzi zweryfikowana z PDF UDT (527/527 pytań, 2108/2108 wariantów).
+- Nowy moduł „Wózki specjalizowane I WJO” (wysięgnik oraz operator podnoszony wraz z ładunkiem): 276 pytań, w tym 74 z rysunkiem.
+- Klucze odpowiedzi weryfikowane krzyżowo w dwóch niezależnych źródłach: II WJO zgodność 525/527, I WJO 276/276. Dwa sporne pytania II WJO rozstrzygnięte przepisami: pyt. 71 „co 60 dni” (załącznik nr 2 do rozporządzenia UTB, poz. 34) i pyt. 208 „plastikowych kart identyfikacyjnych”.
+- Rysunki osadzone offline w aplikacji (255 unikalnych diagramów WebP, deduplikacja po treści), działają we wszystkich trybach, w tym ADHD 8.1.0, egzaminie próbnym 15 pytań / 30 min / zaliczenie od 11/15, SRS i raporcie dla Muse.
+- Osobne postępy modułów wózków; żurawie, koparki, koparkoładowarki i ładowarki bez zmian.
+
 ## 8.0.0 — Przebudowa ADHD: bodźce, kalibracja pewności i twarde stop
 - Nowy panel „⚡ ADHD 8.0” na Starcie i HUD w sesji: punkty, seria, mnożnik ×1–×5, timer, przyciski głosu oraz wyłączniki dźwięku i wibracji.
 - ⚡ Błyskawica: 10 pytań, timer na pytanie (10/15/20/30/45 s), natychmiastowy dźwięk i wibracja; timeout liczy się jako błąd z wyjaśnieniem.
