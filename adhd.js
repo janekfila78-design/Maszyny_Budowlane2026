@@ -1,11 +1,11 @@
-/* UDT Trainer 8.1.0 — przebudowa ADHD + wózki I/II WJO.
+/* UDT Trainer 8.2.0 — przebudowa ADHD + wózki I/II WJO + zbiorowy raport dla Muse.
    Zasada jak poprzednie warstwy: nie zmienia pytań, kluczy odpowiedzi ani
    zapisanych postępów. Nowe dane żyją addytywnie w state.adhd (bieżący moduł).
    Sesje idą przez istniejące startNew()/choose(), więc odpowiedzi zapisują
    się do SRS i statystyk dokładnie tak samo jak w zwykłej nauce. */
 (function(){
 'use strict';
-const ADHD_VERSION='8.1.0';
+const ADHD_VERSION='8.2.0';
 const MODES={
   blitz:{icon:'⚡',name:'Błyskawica',desc:'10 pytań, timer na pytanie, dźwięk i wibracja od razu.'},
   boss:{icon:'👹',name:'Boss działu',desc:'20 pytań z najsłabszego działu. Dobre odpowiedzi zbijają pasek życia bossa.'},
@@ -22,7 +22,7 @@ let recognition=null;
 function adhd(){
   if(!state.adhd||typeof state.adhd!=='object')state.adhd={};
   const a=state.adhd;
-  a.prefs=Object.assign({sound:true,vibrate:true,seconds:20,voiceAuto:false},a.prefs||{});
+  a.prefs=Object.assign({sound:true,vibrate:true,seconds:20,voiceAuto:false,aggregateRange:'7d'},a.prefs||{});
   a.sessions=Array.isArray(a.sessions)?a.sessions:[];
   a.cleanErrors=a.cleanErrors&&typeof a.cleanErrors==='object'?a.cleanErrors:{};
   a.totals=Object.assign({points:0,calibrationPoints:0,answers:0,cleanErrors:0,bossesDefeated:0,repaired:0},a.totals||{});
@@ -586,12 +586,19 @@ window.finish=function(completed=false,skipConfirm=false){
   s.finished=true;
   const answeredCount=answersLog.length;
   const durationSec=Math.max(1,Math.round((Date.now()-s.startedAt)/1000));
+  const deptStats={};
+  s.log.forEach(x=>{deptStats[x.dept]=deptStats[x.dept]||{n:0,ok:0};deptStats[x.dept].n++;if(x.isGood)deptStats[x.dept].ok++});
   const record={
-    at:new Date().toISOString(),kind:s.kind,answered:answeredCount,correct,
+    at:new Date().toISOString(),kind:s.kind,machine:activeMachine,
+    machineName:MACHINE_META[activeMachine].name,answered:answeredCount,correct,
     pct:pct(correct,answeredCount),maxWrongStreak:s.maxWrongStreak,bestStreak:s.bestStreak,
     completed:!!completed,durationSec,points:s.points,timeouts:s.timeouts,
+    calibrationPoints:s.calibrationPoints,calibrationMax:s.calibrationMax,
     calibrationPct:pct(s.calibrationPoints,s.calibrationMax),
-    cleanErrors:s.cleanErrors.length,version:ADHD_VERSION
+    conf:JSON.parse(JSON.stringify(s.conf)),deptStats,
+    cleanErrors:s.cleanErrors.length,
+    cleanErrorDetails:s.cleanErrors.map(x=>({id:x.id,chosen:x.chosen,correct:x.correct})),
+    version:ADHD_VERSION
   };
   const a=adhd();
   a.sessions.unshift(record);a.sessions=a.sessions.slice(0,60);saveAdhd();
@@ -611,6 +618,7 @@ window.finish=function(completed=false,skipConfirm=false){
     ${measurementHTML()}
     <div class="row">
       <button onclick="adhdCopyReport()">📋 Kopiuj raport dla Muse</button>
+      <button class="secondary" onclick="showAdhdPanel()">🧾 Zbiorowy raport</button>
       <button class="secondary" onclick="adhdStart('${s.kind}')">▶ Jeszcze raz: ${MODES[s.kind].name}</button>
       <button class="secondary" onclick="showAdhdPanel()">⚡ Panel ADHD</button>
       <button class="secondary" onclick="backToMenu()">Koniec na dziś</button>
@@ -622,6 +630,147 @@ window.adhdCopyReport=function(){
   const text=window.__adhdLastReport||'Brak raportu sesji ADHD.';
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>toast('📋 Raport dla Muse skopiowany'));
   else prompt('Skopiuj raport dla Muse:',text);
+};
+
+
+/* ---------- zbiorowy raport dla Muse ---------- */
+const AGGREGATE_RANGES={
+  '7d':{label:'ostatnie 7 dni'},
+  '5':{label:'ostatnie 5 sesji'},
+  '10':{label:'ostatnie 10 sesji'},
+  '20':{label:'ostatnie 20 sesji'}
+};
+function aggregateRange(){
+  const r=adhd().prefs.aggregateRange;
+  return AGGREGATE_RANGES[r]?r:'7d';
+}
+function allAdhdSessions(){
+  const out=[];
+  Object.entries(MACHINE_META).forEach(([machine,meta])=>{
+    let st=null;
+    if(machine===activeMachine)st=state;
+    else{try{st=JSON.parse(localStorage.getItem(meta.key)||'null')}catch(e){st=null}}
+    const sessions=st&&st.adhd&&Array.isArray(st.adhd.sessions)?st.adhd.sessions:[];
+    sessions.forEach(rec=>{
+      if(!rec||typeof rec!=='object')return;
+      const at=Date.parse(rec.at);
+      if(!Number.isFinite(at))return;
+      out.push(Object.assign({},rec,{_at:at,machine:rec.machine||machine,machineName:rec.machineName||meta.name}));
+    });
+  });
+  return out.sort((a,b)=>b._at-a._at);
+}
+function aggregateSelect(range,now=Date.now()){
+  const all=allAdhdSessions();
+  if(range==='7d'){
+    const day=24*60*60*1000;
+    return {
+      current:all.filter(s=>s._at>now-7*day&&s._at<=now),
+      previous:all.filter(s=>s._at>now-14*day&&s._at<=now-7*day),
+      previousLabel:'poprzednie 7 dni'
+    };
+  }
+  const n=Math.max(1,+range||5);
+  return {current:all.slice(0,n),previous:all.slice(n,n*2),previousLabel:'poprzednie '+n+' sesji'};
+}
+function aggregateSummary(list){
+  const sum=f=>list.reduce((x,s)=>x+(+f(s)||0),0);
+  const answered=sum(s=>s.answered),correct=sum(s=>s.correct);
+  const modules={},depts={},conf={sure:{n:0,ok:0},unsure:{n:0,ok:0},guess:{n:0,ok:0},none:{n:0,ok:0}};
+  let calibrationPoints=0,calibrationMax=0,legacySessions=0,cleanErrors=0;
+  list.forEach(s=>{
+    const m=s.machineName||s.machine||'nieznany moduł';
+    modules[m]=modules[m]||{sessions:0,answered:0,correct:0};
+    modules[m].sessions++;modules[m].answered+=+s.answered||0;modules[m].correct+=+s.correct||0;
+    cleanErrors+=Array.isArray(s.cleanErrorDetails)?s.cleanErrorDetails.length:(+s.cleanErrors||0);
+    if(s.deptStats&&typeof s.deptStats==='object'){
+      Object.entries(s.deptStats).forEach(([d,v])=>{
+        depts[d]=depts[d]||{n:0,ok:0};depts[d].n+=+v.n||0;depts[d].ok+=+v.ok||0;
+      });
+    }else legacySessions++;
+    if(s.conf&&typeof s.conf==='object'){
+      Object.keys(conf).forEach(k=>{if(s.conf[k]){conf[k].n+=+s.conf[k].n||0;conf[k].ok+=+s.conf[k].ok||0}});
+    }
+    if(Number.isFinite(+s.calibrationMax)&&+s.calibrationMax>0){
+      calibrationMax+=+s.calibrationMax;calibrationPoints+=+s.calibrationPoints||0;
+    }else if((+s.answered||0)>0&&Number.isFinite(+s.calibrationPct)){
+      const max=(+s.answered)*5;calibrationMax+=max;calibrationPoints+=Math.round((+s.calibrationPct)/100*max);
+    }
+  });
+  return {
+    sessions:list.length,answered,correct,pct:pct(correct,answered),modules,depts,conf,
+    calibrationPoints,calibrationMax,calibrationPct:pct(calibrationPoints,calibrationMax),
+    cleanErrors,legacySessions,
+    bestStreak:list.reduce((x,s)=>Math.max(x,+s.bestStreak||0),0),
+    maxWrongStreak:list.reduce((x,s)=>Math.max(x,+s.maxWrongStreak||0),0),
+    avgMaxWrongStreak:list.length?Math.round(sum(s=>s.maxWrongStreak)/list.length*10)/10:0,
+    timeouts:sum(s=>s.timeouts),completed:list.filter(s=>s.completed).length,
+    interrupted:list.filter(s=>!s.completed).length,durationSec:sum(s=>s.durationSec),
+    points:sum(s=>s.points)
+  };
+}
+function aggregateRecommendation(cur){
+  if(!cur.sessions)return 'zrób jedną krótką Błyskawicę 10 pytań z zaznaczaniem pewności, potem wyślij Muse ten raport.';
+  const weak=Object.entries(cur.depts).filter(([,v])=>v.n>=5).sort((a,b)=>pct(a[1].ok,a[1].n)-pct(b[1].ok,b[1].n))[0];
+  if(cur.cleanErrors>=3)return 'zacznij od naprawy czystych błędów w SRS, potem jedna Błyskawica 10 pytań.';
+  if(weak&&pct(weak[1].ok,weak[1].n)<70)return 'następna sesja: Boss działu „'+weak[0]+'” albo naprawa błędów z tego działu.';
+  if(cur.timeouts>=Math.max(3,cur.answered*0.15))return 'wydłuż timer Błyskawicy o jeden stopień i zrób 10 pytań z zaznaczaniem pewności.';
+  if(cur.conf.none.n>cur.answered*0.5)return 'następna Błyskawica 10 pytań z obowiązkowym zaznaczaniem Pewny / Waham się / Strzał.';
+  if(cur.interrupted>cur.completed)return 'następna sesja krótsza: Błyskawica 10 pytań, stop przy pierwszym wkurwie, bez kary.';
+  return 'utrzymaj rytm: jedna Błyskawica 10 pytań albo Boss najsłabszego działu.';
+}
+function aggregateReportText(range=aggregateRange(),now=Date.now()){
+  const sel=aggregateSelect(range,now),cur=aggregateSummary(sel.current),prev=aggregateSummary(sel.previous);
+  const fmtDate=t=>new Date(t).toLocaleDateString('pl-PL');
+  const dates=sel.current.length?fmtDate(Math.min(...sel.current.map(s=>s._at)))+' – '+fmtDate(Math.max(...sel.current.map(s=>s._at))):'brak sesji';
+  const duration=Math.floor(cur.durationSec/60)+' min '+(cur.durationSec%60)+' s';
+  const lines=[
+    '🧾 Zbiorowy raport ADHD '+ADHD_VERSION+' dla Muse — '+AGGREGATE_RANGES[range].label,
+    'Zakres dat: '+dates+' • sesji: '+cur.sessions+' • pytań: '+cur.answered+' • czas sesji łącznie: '+duration,
+    'Skuteczność ogólna: '+cur.correct+'/'+cur.answered+' ('+cur.pct+'%) • punkty: '+cur.points,
+    'Moduły: '+(Object.entries(cur.modules).map(([m,v])=>m+' — '+v.sessions+' '+(typeof plural761==='function'?plural761(v.sessions,'sesja','sesje','sesji'):'sesji')+', '+v.correct+'/'+v.answered+' ('+pct(v.correct,v.answered)+'%)').join(' • ')||'brak'),
+    'Działy: '+(Object.entries(cur.depts).sort((a,b)=>pct(a[1].ok,a[1].n)-pct(b[1].ok,b[1].n)).map(([d,v])=>d+' '+v.ok+'/'+v.n+' ('+pct(v.ok,v.n)+'%)').join(' • ')||'brak szczegółów działów w zapisanych sesjach'),
+    '🎯 Czyste błędy: '+cur.cleanErrors,
+    'Kalibracja pewności: '+(calibrationSummary({conf:cur.conf})||'brak oznaczeń pewności')+' • punkty kalibracji '+cur.calibrationPoints+'/'+cur.calibrationMax+' ('+cur.calibrationPct+'%)',
+    'Serie: najlepsza '+cur.bestStreak+' • maks. błędów z rzędu '+cur.maxWrongStreak+' (śr. maks. '+cur.avgMaxWrongStreak+') • timeouty '+cur.timeouts,
+    'Ukończenia: '+cur.completed+' ukończonych • '+cur.interrupted+' przerwanych bez kary'
+  ];
+  if(prev.sessions){
+    const delta=cur.pct-prev.pct;
+    lines.push('Trend vs '+sel.previousLabel+': skuteczność '+prev.pct+'% → '+cur.pct+'% ('+(delta>0?'▲ +':delta<0?'▼ ':'')+delta+' pkt proc.) • ukończenia '+prev.completed+'/'+prev.sessions+' → '+cur.completed+'/'+cur.sessions+' • kalibracja '+prev.calibrationPct+'% → '+cur.calibrationPct+'%');
+  }else lines.push('Trend: brak sesji w poprzednim okresie do porównania.');
+  if(cur.legacySessions)lines.push('Uwaga: '+cur.legacySessions+' starszych sesji nie ma szczegółów działów/pewności w zapisie; ich wynik ogólny jest wliczony.');
+  lines.push('Rekomendacja następnej sesji: '+aggregateRecommendation(cur));
+  return lines.join('\n');
+}
+function aggregateReportHTML(){
+  const range=aggregateRange();
+  const text=aggregateReportText(range);
+  return `<h2 style="margin-top:16px">🧾 Zbiorowy raport dla Muse</h2>
+    <p class="small">Jeden raport z kilku sesji i wszystkich modułów, gotowy do wklejenia Muse na czacie. Pojedynczy raport sesji i tradycyjne pobieranie raportu zostają bez zmian.</p>
+    <div class="row adhd-aggregate-ranges" role="group" aria-label="Zakres zbiorowego raportu">
+      ${Object.entries(AGGREGATE_RANGES).map(([key,v])=>`<button type="button" class="${range===key?'':'secondary'}" onclick="adhdSetAggregateRange('${key}')" aria-pressed="${range===key}">${v.label}</button>`).join('')}
+    </div>
+    <textarea id="adhdAggregateReport" class="adhd-aggregate-report" readonly rows="10" aria-label="Zbiorowy raport dla Muse">${esc(text)}</textarea>
+    <div class="row"><button type="button" onclick="adhdCopyAggregateReport()">📋 Kopiuj zbiorowy raport dla Muse</button></div>`;
+}
+window.adhdSetAggregateRange=function(range){
+  if(!AGGREGATE_RANGES[range])return;
+  adhd().prefs.aggregateRange=range;saveAdhd();renderAdhdPanel();
+};
+window.adhdCopyAggregateReport=function(){
+  const el=document.getElementById('adhdAggregateReport');
+  const text=el?el.value:aggregateReportText();
+  const done=()=>toast('📋 Zbiorowy raport dla Muse skopiowany');
+  if(navigator.clipboard?.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(()=>{
+      if(el){el.focus();el.select();try{document.execCommand('copy');done();return}catch(e){}}
+      prompt('Skopiuj zbiorowy raport dla Muse:',text);
+    });
+  }else if(el){
+    el.focus();el.select();
+    try{document.execCommand('copy');done()}catch(e){prompt('Skopiuj zbiorowy raport dla Muse:',text)}
+  }else prompt('Skopiuj zbiorowy raport dla Muse:',text);
 };
 
 /* ---------- panel ADHD ---------- */
@@ -672,6 +821,7 @@ function renderAdhdPanel(){
     <p class="small" style="margin-top:10px">🎤 Głos: czytanie pytań ${ttsOk?'dostępne':'niedostępne w tej przeglądarce'} • odpowiadanie głosem ${voiceOk?'dostępne (powiedz A/B/C/D)':'niedostępne w tej przeglądarce — na Androidzie zwykle działa w Chrome; fallback to klikanie'}.</p>
     <p class="small">⏸️ Twardy stop: po 3 błędach z rzędu sesja ADHD zatrzymuje się na przerwę (woda, ruch) albo świadome kontynuowanie. Koniec sesji zawsze bez kary.</p>
     <p class="small">🎯 Pewność: zaznacz Pewny / Waham się / Strzał przed odpowiedzią. Punkty kalibracji nagradzają uczciwą pewność, a czysty błąd (pewny + źle) wraca w SRS szybciej.</p>
+    ${aggregateReportHTML()}
     ${measurementHTML()}
     ${a.sessions.length?`<h2 style="margin-top:16px">Ostatnie sesje ADHD</h2>
       ${a.sessions.slice(0,5).map(s=>`<div class="history-item"><span>${new Date(s.at).toLocaleString('pl-PL')} • ${MODES[s.kind]?MODES[s.kind].name:s.kind} • ${s.answered} pytań • ${s.completed?'ukończona':'przerwana'}</span><b>${s.pct}%</b></div>`).join('')}`:''}`;
@@ -685,7 +835,7 @@ function ensureAdhdUI(){
   if(dash&&!document.getElementById('adhdHomeBtn')){
     const btn=document.createElement('button');
     btn.id='adhdHomeBtn';btn.className='adhd-home-btn';btn.onclick=()=>showAdhdPanel();
-    btn.innerHTML='⚡ ADHD 8.0<small>błyskawica • boss działu • naprawa błędów • trudne pytania • głos</small>';
+    btn.innerHTML='⚡ ADHD 8.2<small>błyskawica • boss działu • naprawa błędów • trudne pytania • głos</small>';
     const cont=document.getElementById('homeContinueBtn');
     if(cont&&cont.parentNode===dash)dash.insertBefore(btn,cont.nextSibling);else dash.prepend(btn);
   }
@@ -708,4 +858,6 @@ window.addEventListener('DOMContentLoaded',()=>{setTimeout(ensureAdhdUI,0);setTi
 window.ADHD_VERSION=ADHD_VERSION;
 window.__adhdHardPool=hardPoolList;
 window.__adhdParseVoice=parseVoiceAnswer;
+window.__adhdAggregateReportText=aggregateReportText;
+window.__adhdAllSessions=allAdhdSessions;
 })();

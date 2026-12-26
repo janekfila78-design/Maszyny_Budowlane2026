@@ -251,3 +251,8 @@ html.mega-onehand #answers{margin-top:18vh}
 .adhd-dept-progress{margin-top:12px}
 .adhd-report .row{flex-wrap:wrap}
 @media(max-width:560px){.adhd-mode-grid{grid-template-columns:1fr}.adhd-hud-row{gap:6px 10px}}
+
+/* 8.2.0 zbiorowy raport dla Muse */
+.adhd-aggregate-ranges{flex-wrap:wrap;margin:10px 0}
+.adhd-aggregate-report{width:100%;box-sizing:border-box;min-height:220px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card2);color:inherit;font:inherit;line-height:1.45;white-space:pre-wrap}
+@media(max-width:560px){.adhd-aggregate-ranges button{flex:1 1 42%}.adhd-aggregate-report{min-height:260px}}

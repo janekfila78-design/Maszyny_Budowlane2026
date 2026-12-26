@@ -1,3 +1,10 @@
+## 8.2.0 — Zbiorowy raport dla Muse
+
+- Zbiorowy raport ADHD dla Muse z ostatnich 7 dni albo ostatnich 5/10/20 sesji, kopiowalny jednym przyciskiem z panelu ADHD i gotowy do wklejenia na czacie.
+- Raport łączy sesje ze wszystkich modułów i pokazuje zakres dat, liczbę sesji, moduły, sumę pytań, skuteczność ogólną i działów, czyste błędy, kalibrację pewności, serie, maks. błędy z rzędu, timeouty, ukończenia/przerwania, czas sesji, trend względem poprzedniego okresu i jedną rekomendację następnej sesji.
+- Nowe sesje zapisują addytywnie moduł, pewność, działy i szczegóły czystych błędów; starsze sesje bez tych szczegółów są wliczane do wyniku ogólnego z wyraźną uwagą w raporcie.
+- Pojedynczy raport sesji, tradycyjne pobieranie raportu, pytania, postępy, statystyki, SRS i ustawienia bez zmian.
+
 ## 8.1.0 — Wózki widłowe I WJO i II WJO
 - Nowy moduł „Wózki widłowe II WJO”: 527 pytań z oficjalnej bazy UDT zaktualizowanej 20.11.2026 (PDF cz. 1/2 i 2/2 z 10.11.2026), w tym 290 pytań z rysunkiem. Treść pytań i odpowiedzi zweryfikowana z PDF UDT (527/527 pytań, 2108/2108 wariantów).
 - Nowy moduł „Wózki specjalizowane I WJO” (wysięgnik oraz operator podnoszony wraz z ładunkiem): 276 pytań, w tym 74 z rysunkiem.
